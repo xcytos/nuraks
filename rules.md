@@ -116,6 +116,38 @@ NurAks.Presets/   - Preset management
 
 ---
 
+## Code Preservation Rules
+
+### NEVER Delete Existing Code
+- **DO NOT** delete files or code unless **EXPLICITLY** told by user
+- If code is already written, preserve it
+- If simplification is needed, ask user first
+- When in doubt, keep the code
+
+### When User Says "No X Needed"
+- User said "no multi-monitor needed" → Do NOT delete MonitorManager
+- Keep existing implementations, just don't use them in V1
+- Code can be repurposed for V2+
+
+---
+
+## Phase Completion Rules
+
+### Always Create Checkpoint
+- **BEFORE** moving to next phase, create checkpoint
+- Checkpoint must have minimum 15 data points:
+  - 7 decisions
+  - 7 learned memories
+  - 7 dev events
+- Link relevant documents to checkpoint
+
+### Git Commit Before Checkpoint
+- Commit all phase work with conventional commit message
+- Check `git status` before commit
+- Use `feat(scope): description` format
+
+---
+
 ## TAQWIN MCP Usage
 
 ### Available MCP Servers
