@@ -1,5 +1,6 @@
 using Microsoft.Graphics.Canvas;
 using Windows.UI;
+using NurAks.Common.Enums;
 
 namespace NurAks.Core.Rendering;
 
@@ -58,19 +59,19 @@ public class EdgeLightingRenderer : IDisposable
 
         switch (style)
         {
-            case EdgeStyleType.Solid:
+            case EdgeStyle.Solid:
                 _edgeRenderer.DrawSolid(ds, rect, color, thickness);
                 break;
 
-            case EdgeStyleType.Border:
+            case EdgeStyle.Border:
                 _edgeRenderer.DrawBorder(ds, rect, color, thickness);
                 break;
 
-            case EdgeStyleType.Glow:
+            case EdgeStyle.Glow:
                 _edgeRenderer.DrawGlow(ds, rect, color, thickness, 10f);
                 break;
 
-            case EdgeStyleType.Ambient:
+            case EdgeStyle.Ambient:
                 _edgeRenderer.DrawAmbient(ds, rect, color, thickness, baseOpacity);
                 break;
         }
@@ -114,7 +115,7 @@ public class EdgeConfigState
 {
     public string EdgeId { get; set; } = "";
     public bool IsEnabled { get; set; }
-    public EdgeStyleType Style { get; set; } = EdgeStyleType.Solid;
+    public EdgeStyle Style { get; set; } = EdgeStyle.Solid;
     public byte Red { get; set; } = 255;
     public byte Green { get; set; } = 255;
     public byte Blue { get; set; } = 255;
@@ -132,13 +133,4 @@ public class EdgeConfigState
         Speed = AnimationSpeed,
         Intensity = AnimationIntensity
     };
-}
-
-/// <summary>Edge style types.</summary>
-public enum EdgeStyleType
-{
-    Solid,
-    Border,
-    Glow,
-    Ambient
 }

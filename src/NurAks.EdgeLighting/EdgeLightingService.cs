@@ -1,6 +1,7 @@
 using Microsoft.Graphics.Canvas;
 using NurAks.Common.Models;
 using NurAks.Core;
+using NurAks.Core.Interop;
 using NurAks.Core.Rendering;
 
 namespace NurAks.EdgeLighting;
@@ -32,6 +33,7 @@ public class EdgeLightingService : IDisposable
     public async Task InitializeAsync()
     {
         await _overlayEngine.InitializeAsync();
+        _renderEngine = new RenderEngine();
     }
 
     /// <summary>Start rendering edge lighting.</summary>
@@ -82,9 +84,10 @@ public class EdgeLightingService : IDisposable
         using var ds = _renderEngine.BeginDrawing();
         if (ds != null)
         {
-            var overlay = _overlayEngine.Overlay!;
-            float width = 1920;
-            float height = 1080;
+            int screenW = Win32.GetSystemMetrics(Win32.SM_CXSCREEN);
+            int screenH = Win32.GetSystemMetrics(Win32.SM_CYSCREEN);
+            float width = screenW;
+            float height = screenH;
 
             _renderer.Render(ds, _controller.State, width, height, elapsed);
         }

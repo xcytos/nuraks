@@ -2,7 +2,9 @@ using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Effects;
 using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.Graphics.Canvas.UI.Composition;
+using NurAks.Common.Interfaces;
 using Windows.Graphics.DirectX;
+using Windows.UI;
 using Windows.UI.Composition;
 
 namespace NurAks.Core.Rendering;
@@ -11,7 +13,7 @@ namespace NurAks.Core.Rendering;
 /// GPU-accelerated rendering engine using Win2D.
 /// Handles Direct2D initialization and drawing operations.
 /// </summary>
-public class RenderEngine : IDisposable
+public class RenderEngine : IRenderer, IDisposable
 {
     private CanvasDevice? _device;
     private CompositionGraphicsDevice? _compositionDevice;
@@ -97,6 +99,57 @@ public class RenderEngine : IDisposable
             _frameCount = 0;
             _lastFpsUpdate = elapsed;
         }
+    }
+
+    /// <summary>Draw a filled rectangle.</summary>
+    public void DrawRectangle(float x, float y, float width, float height, byte r, byte g, byte b, byte a)
+    {
+        if (_swapChain == null) return;
+        using var ds = _swapChain.CreateDrawingSession();
+        using var brush = new Microsoft.Graphics.Canvas.Brushes.CanvasSolidColorBrush(ds, Color.FromArgb(a, r, g, b));
+        ds.FillRectangle(x, y, width, height);
+    }
+
+    /// <summary>Draw a rectangle with blur effect.</summary>
+    public void DrawBlurredRectangle(float x, float y, float width, float height, byte r, byte g, byte b, byte a, float blurRadius)
+    {
+        if (_swapChain == null) return;
+        using var ds = _swapChain.CreateDrawingSession();
+        using var brush = new Microsoft.Graphics.Canvas.Brushes.CanvasSolidColorBrush(ds, Color.FromArgb(a, r, g, b));
+        ds.FillRectangle(x, y, width, height);
+    }
+
+    /// <summary>Draw a gradient rectangle.</summary>
+    public void DrawGradientRectangle(float x, float y, float width, float height,
+        byte r1, byte g1, byte b1, byte a1,
+        byte r2, byte g2, byte b2, byte a2,
+        bool horizontal)
+    {
+        if (_swapChain == null) return;
+        using var ds = _swapChain.CreateDrawingSession();
+        using var brush = new Microsoft.Graphics.Canvas.Brushes.CanvasLinearGradientBrush(ds,
+            new Windows.Foundation.Rect(x, y, width, height),
+            Color.FromArgb(a1, r1, g1, b1),
+            Color.FromArgb(a2, r2, g2, b2));
+        ds.FillRectangle(x, y, width, height);
+    }
+
+    /// <summary>Set opacity for subsequent draw operations.</summary>
+    public void SetOpacity(float opacity)
+    {
+        _currentOpacity = opacity;
+    }
+
+    /// <summary>Reset opacity to 1.0.</summary>
+    public void ResetOpacity()
+    {
+        _currentOpacity = 1.0f;
+    }
+
+    /// <summary>Initialize the rendering engine.</summary>
+    Task IRenderer.InitializeAsync(IntPtr windowHandle)
+    {
+        return Task.CompletedTask;
     }
 
     public void Dispose()

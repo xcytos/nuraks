@@ -3,6 +3,7 @@ using Microsoft.Graphics.Canvas.Effects;
 using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.Graphics.Canvas.Brushes;
 using Windows.UI;
+using NurAks.Common.Enums;
 
 namespace NurAks.Core.Rendering;
 
@@ -12,6 +13,7 @@ namespace NurAks.Core.Rendering;
 public class EdgeRenderer : IDisposable
 {
     private bool _disposed;
+    private CanvasRenderTarget? _glowTarget;
 
     /// <summary>Draw a solid edge.</summary>
     public void DrawSolid(CanvasDrawingSession ds, EdgeRect edge, Color color, float thickness)
@@ -44,9 +46,10 @@ public class EdgeRenderer : IDisposable
 
         if (blurRadius > 0)
         {
+            var target = GetOrCreateRenderTarget(ds, edge, glowThickness);
             using var effect = new GaussianBlurEffect
             {
-                Source = GetRenderTarget(ds, edge, glowThickness),
+                Source = target,
                 BlurAmount = blurRadius,
                 Optimization = EffectOptimization.Speed
             };
@@ -71,16 +74,24 @@ public class EdgeRenderer : IDisposable
             edge.Height + ambientThickness);
     }
 
-    private CanvasRenderTarget GetRenderTarget(CanvasDrawingSession ds, EdgeRect edge, float extraSize)
+    private CanvasRenderTarget GetOrCreateRenderTarget(CanvasDrawingSession ds, EdgeRect edge, float extraSize)
     {
-        var target = new CanvasRenderTarget(ds, edge.Width + extraSize * 2, edge.Height + extraSize * 2);
-        using var targetDs = target.CreateDrawingSession();
+        float width = edge.Width + extraSize * 2;
+        float height = edge.Height + extraSize * 2;
+
+        if (_glowTarget == null || _glowTarget.Size.Width != width || _glowTarget.Size.Height != height)
+        {
+            _glowTarget?.Dispose();
+            _glowTarget = new CanvasRenderTarget(ds, width, height);
+        }
+
+        using var targetDs = _glowTarget.CreateDrawingSession();
         targetDs.Clear(Colors.Transparent);
 
         using var brush = new CanvasSolidColorBrush(targetDs, Colors.White);
         targetDs.FillRectangle(extraSize, extraSize, edge.Width, edge.Height);
 
-        return target;
+        return _glowTarget;
     }
 
     /// <summary>Draw edge with corner styles.</summary>
@@ -132,6 +143,7 @@ public class EdgeRenderer : IDisposable
     {
         if (!_disposed)
         {
+            _glowTarget?.Dispose();
             _disposed = true;
         }
     }
@@ -149,12 +161,4 @@ public struct EdgeRect
     public float Y;
     public float Width;
     public float Height;
-}
-
-/// <summary>Corner style for edges.</summary>
-public enum CornerStyle
-{
-    Sharp,
-    Rounded,
-    Bevel
 }

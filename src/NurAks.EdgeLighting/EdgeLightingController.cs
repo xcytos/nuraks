@@ -9,18 +9,13 @@ namespace NurAks.EdgeLighting;
 /// </summary>
 public class EdgeLightingController : IDisposable
 {
-    private readonly EdgeLightingRenderer _renderer;
-    private readonly AnimationEngine _animationEngine;
-    private EdgeLightingState _state;
+    private readonly EdgeLightingState _state;
     private bool _disposed;
-    private float _elapsedMs;
 
     public EdgeLightingState State => _state;
 
     public EdgeLightingController()
     {
-        _renderer = new EdgeLightingRenderer();
-        _animationEngine = new AnimationEngine();
         _state = new EdgeLightingState();
     }
 
@@ -42,33 +37,16 @@ public class EdgeLightingController : IDisposable
         }
 
         state.IsEnabled = edge.IsEnabled;
-        state.Style = MapStyle(edge.Style);
+        state.Style = edge.Style;
         state.Red = edge.Red;
         state.Green = edge.Green;
         state.Blue = edge.Blue;
         state.Thickness = edge.Thickness;
         state.Opacity = edge.Opacity;
-        state.Animation = MapAnimation(edge.Animation);
+        state.Animation = edge.Animation;
         state.AnimationSpeed = edge.AnimationSpeed;
         state.AnimationIntensity = edge.AnimationIntensity;
     }
-
-    private static EdgeStyleType MapStyle(EdgeStyle style) => style switch
-    {
-        EdgeStyle.Solid => EdgeStyleType.Solid,
-        EdgeStyle.Border => EdgeStyleType.Border,
-        EdgeStyle.Glow => EdgeStyleType.Glow,
-        EdgeStyle.Ambient => EdgeStyleType.Ambient,
-        _ => EdgeStyleType.Solid
-    };
-
-    private static Core.Rendering.AnimationType MapAnimation(AnimationType anim) => anim switch
-    {
-        AnimationType.Static => Core.Rendering.AnimationType.Static,
-        AnimationType.Breathing => Core.Rendering.AnimationType.Breathing,
-        AnimationType.Rainbow => Core.Rendering.AnimationType.Rainbow,
-        _ => Core.Rendering.AnimationType.Static
-    };
 
     /// <summary>Set specific edge properties.</summary>
     public void SetEdgeEnabled(string edgeId, bool enabled)
@@ -80,7 +58,7 @@ public class EdgeLightingController : IDisposable
     public void SetEdgeStyle(string edgeId, EdgeStyle style)
     {
         if (_state.Edges.TryGetValue(edgeId, out var edge))
-            edge.Style = MapStyle(style);
+            edge.Style = style;
     }
 
     public void SetEdgeColor(string edgeId, byte r, byte g, byte b)
@@ -108,13 +86,7 @@ public class EdgeLightingController : IDisposable
     public void SetEdgeAnimation(string edgeId, AnimationType animation)
     {
         if (_state.Edges.TryGetValue(edgeId, out var edge))
-            edge.Animation = MapAnimation(animation);
-    }
-
-    /// <summary>Update elapsed time for animations.</summary>
-    public void Update(float elapsedMs)
-    {
-        _elapsedMs = elapsedMs;
+            edge.Animation = animation;
     }
 
     public void Dispose()
@@ -127,7 +99,6 @@ public class EdgeLightingController : IDisposable
     {
         if (!_disposed)
         {
-            _renderer.Dispose();
             _disposed = true;
         }
     }

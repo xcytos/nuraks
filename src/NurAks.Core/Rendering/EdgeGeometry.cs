@@ -1,3 +1,5 @@
+using NurAks.Common.Enums;
+
 namespace NurAks.Core.Rendering;
 
 /// <summary>
@@ -65,16 +67,4 @@ public static class EdgeGeometry
             Height = rect.Height * scale
         };
     }
-}
-
-/// <summary>Edge position flags.</summary>
-[Flags]
-public enum EdgePosition
-{
-    None = 0,
-    Top = 1,
-    Bottom = 2,
-    Left = 4,
-    Right = 8,
-    All = Top | Bottom | Left | Right
 }

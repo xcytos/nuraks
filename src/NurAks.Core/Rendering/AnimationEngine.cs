@@ -1,4 +1,5 @@
 using Windows.UI;
+using NurAks.Common.Enums;
 
 namespace NurAks.Core.Rendering;
 
@@ -140,12 +141,4 @@ public class AnimationConfig
     public bool IsForward { get; set; } = true;
     public int DelayMs { get; set; } = 0;
     public int LoopCount { get; set; } = 0;
-}
-
-/// <summary>Animation types.</summary>
-public enum AnimationType
-{
-    Static,
-    Breathing,
-    Rainbow
 }
