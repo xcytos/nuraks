@@ -12,6 +12,11 @@ namespace NurAks.Core.Hardware;
 /// </summary>
 public sealed class HardwareThemeClient : IHardwareThemeObserver
 {
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
     private readonly Uri _endpoint;
     private ClientWebSocket? _socket;
     private CancellationTokenSource? _cts;
@@ -39,10 +44,11 @@ public sealed class HardwareThemeClient : IHardwareThemeObserver
             _socket = new ClientWebSocket();
             _cts = new CancellationTokenSource();
             await _socket.ConnectAsync(_endpoint, _cts.Token);
+
+            await RefreshThemeAsync();
             ConnectionChanged?.Invoke(true);
             _receiveLoop = Task.Run(ReceiveLoop);
             await SendAsync("theme.subscribe");
-            await RefreshThemeAsync();
             return true;
         }
         catch
@@ -59,6 +65,7 @@ public sealed class HardwareThemeClient : IHardwareThemeObserver
 
     public async Task RefreshThemeAsync()
     {
+        if (_socket == null || _socket.State != WebSocketState.Open) return;
         var result = await QueryAsync("theme.current", 1);
         if (result != null)
         {
@@ -67,7 +74,7 @@ public sealed class HardwareThemeClient : IHardwareThemeObserver
                 using var doc = JsonDocument.Parse(result);
                 if (doc.RootElement.TryGetProperty("result", out var payload))
                 {
-                    var data = JsonSerializer.Deserialize<HardwareThemeData>(payload.GetRawText());
+                    var data = JsonSerializer.Deserialize<HardwareThemeData>(payload.GetRawText(), JsonOptions);
                     if (data != null)
                     {
                         CurrentTheme = data;
@@ -112,7 +119,7 @@ public sealed class HardwareThemeClient : IHardwareThemeObserver
                     method.GetString() == "theme.changed" &&
                     doc.RootElement.TryGetProperty("params", out var paramsEl))
                 {
-                    var data = JsonSerializer.Deserialize<HardwareThemeData>(paramsEl.GetRawText());
+                    var data = JsonSerializer.Deserialize<HardwareThemeData>(paramsEl.GetRawText(), JsonOptions);
                     if (data != null)
                     {
                         CurrentTheme = data;
