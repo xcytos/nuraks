@@ -13,11 +13,18 @@ public sealed partial class ColorsPage : Page
     private MainViewModel ViewModel => App.ViewModel!;
     private GradientConfig? _selectedGradient;
     private bool _loading;
+    private readonly DispatcherTimer _renameDebounce;
 
     public ColorsPage()
     {
         this.InitializeComponent();
         this.Loaded += OnLoaded;
+        _renameDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+        _renameDebounce.Tick += (s, e) =>
+        {
+            _renameDebounce.Stop();
+            ViewModel.ApplyConfig();
+        };
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -25,14 +32,14 @@ public sealed partial class ColorsPage : Page
         RefreshGradientList();
     }
 
-    private void RefreshGradientList()
+    private void RefreshGradientList(bool autoSelect = true)
     {
         _loading = true;
         var gradients = ViewModel.Config.EdgeLighting.Gradients;
         GradientListView.ItemsSource = null;
         GradientListView.ItemsSource = gradients;
 
-        if (gradients.Count > 0)
+        if (autoSelect && gradients.Count > 0)
         {
             if (_selectedGradient == null || !gradients.Any(g => g.Id == _selectedGradient.Id))
             {
@@ -45,7 +52,7 @@ public sealed partial class ColorsPage : Page
                 GradientListView.SelectedIndex = idx;
             }
         }
-        else
+        else if (gradients.Count == 0)
         {
             EditorPanel.Visibility = Visibility.Collapsed;
         }
@@ -74,7 +81,8 @@ public sealed partial class ColorsPage : Page
 
     private void RebuildStops()
     {
-        StopsPanel.Children.Clear();
+        while (StopsPanel.Children.Count > 0)
+            StopsPanel.Children.RemoveAt(StopsPanel.Children.Count - 1);
         if (_selectedGradient == null) return;
 
         int index = 0;
@@ -162,55 +170,27 @@ public sealed partial class ColorsPage : Page
     {
         if (_loading || _selectedGradient == null) return;
         _selectedGradient.Name = GradientNameBox.Text;
-        ViewModel.ApplyConfig();
-        RefreshListHeaders();
-    }
-
-    private void RefreshListHeaders()
-    {
-        GradientListView.ItemsSource = null;
-        GradientListView.ItemsSource = ViewModel.Config.EdgeLighting.Gradients;
+        _renameDebounce.Stop();
+        _renameDebounce.Start();
     }
 
     private void AddGradient_Click(object sender, RoutedEventArgs e)
     {
-        var gradient = new GradientConfig
-        {
-            Name = $"Gradient {ViewModel.Config.EdgeLighting.Gradients.Count + 1}",
-            Stops = new List<GradientStop>
-            {
-                new() { Red = 255, Green = 0, Blue = 0, Offset = 0f },
-                new() { Red = 0, Green = 0, Blue = 255, Offset = 1f }
-            }
-        };
-        ViewModel.Config.EdgeLighting.Gradients.Add(gradient);
-        ViewModel.ApplyConfig();
-        RefreshGradientList();
-        var idx = ViewModel.Config.EdgeLighting.Gradients.IndexOf(gradient);
-        GradientListView.SelectedIndex = idx;
+        var gradient = ViewModel.AddGradient($"Gradient {ViewModel.Config.EdgeLighting.Gradients.Count + 1}");
+        _selectedGradient = gradient;
+        RefreshGradientList(autoSelect: false);
+        _loading = true;
+        GradientListView.SelectedIndex = ViewModel.Config.EdgeLighting.Gradients.IndexOf(gradient);
+        _loading = false;
         SelectGradient(gradient);
     }
 
     private void DeleteGradient_Click(object sender, RoutedEventArgs e)
     {
         if (_selectedGradient == null) return;
-        ViewModel.Config.EdgeLighting.Gradients.Remove(_selectedGradient);
-
-        foreach (var edge in new[] { "Top", "Bottom", "Left", "Right" })
-        {
-            var config = edge switch
-            {
-                "Top" => ViewModel.Config.EdgeLighting.Top,
-                "Bottom" => ViewModel.Config.EdgeLighting.Bottom,
-                "Left" => ViewModel.Config.EdgeLighting.Left,
-                _ => ViewModel.Config.EdgeLighting.Right
-            };
-            if (config.GradientId == _selectedGradient.Id)
-                config.GradientId = string.Empty;
-        }
-
+        var id = _selectedGradient.Id;
         _selectedGradient = null;
-        ViewModel.ApplyConfig();
+        ViewModel.RemoveGradient(id);
         RefreshGradientList();
     }
 

@@ -22,7 +22,9 @@ public class EdgeLightingController : IDisposable
     /// <summary>Update state from configuration.</summary>
     public void UpdateConfig(EdgeLightingConfig config)
     {
-        _state.Gradients = config.Gradients ?? new List<GradientConfig>();
+        _state.Gradients = (config.Gradients ?? new List<GradientConfig>())
+            .Select(g => g.Clone())
+            .ToList();
         UpdateEdge("Top", config.Top);
         UpdateEdge("Bottom", config.Bottom);
         UpdateEdge("Left", config.Left);
