@@ -8,37 +8,65 @@
     mc:Ignorable="d"
     Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
 
-    <Grid Padding="24">
-        <StackPanel Spacing="24" MaxWidth="600" HorizontalAlignment="Center">
-            <TextBlock Text="NurAks Dashboard" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,16"/>
+    <Grid Padding="24" RowSpacing="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
 
-            <InfoBar x:Name="StatusInfoBar"
-                     Severity="Informational"
-                     IsOpen="True"
-                     Message="Edge Lighting is ready"/>
+        <StackPanel Grid.Row="0">
+            <TextBlock Text="NurAks Dashboard" Style="{StaticResource TitleTextBlockStyle}"/>
+            <TextBlock Text="Ambient screen lighting for your display" Opacity="0.7"/>
+        </StackPanel>
 
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Padding="16" Spacing="16">
+        <InfoBar Grid.Row="1" x:Name="StatusInfoBar"
+                 Severity="Informational"
+                 IsOpen="True"
+                 Message="Edge Lighting is ready"/>
+
+        <Grid Grid.Row="2" ColumnSpacing="16" RowSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource CardStyle}">
+                <StackPanel Padding="20" Spacing="16" VerticalAlignment="Center">
                     <TextBlock Text="Quick Toggle" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                    <TextBlock Text="Turn edge lighting on or off instantly." Opacity="0.7"/>
                     <ToggleSwitch x:Name="EdgeLightingToggle"
                                   Header="Edge Lighting"
                                   Toggled="EdgeLightingToggle_Toggled"/>
                 </StackPanel>
             </Border>
 
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Padding="16" Spacing="16">
+            <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource CardStyle}">
+                <StackPanel Padding="20" Spacing="16" VerticalAlignment="Center">
                     <TextBlock Text="Current Preset" Style="{StaticResource SubtitleTextBlockStyle}"/>
                     <TextBlock x:Name="CurrentPresetText" Text="None" Opacity="0.7"/>
+                    <Button Content="Browse Presets" Click="BrowsePresets_Click"/>
                 </StackPanel>
             </Border>
 
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Padding="16" Spacing="16">
+            <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource CardStyle}">
+                <StackPanel Padding="20" Spacing="16" VerticalAlignment="Center">
                     <TextBlock Text="Performance" Style="{StaticResource SubtitleTextBlockStyle}"/>
                     <TextBlock x:Name="PerformanceText" Text="FPS: -- | RAM: --MB" Opacity="0.7"/>
                 </StackPanel>
             </Border>
-        </StackPanel>
+
+            <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource CardStyle}">
+                <StackPanel Padding="20" Spacing="16" VerticalAlignment="Center">
+                    <TextBlock Text="Getting Started" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                    <TextBlock Text="Use the navigation pane to configure edges, colors, animations, and presets." Opacity="0.7"/>
+                    <Button Content="Configure Edge Lighting" Click="ConfigureEdgeLighting_Click"/>
+                </StackPanel>
+            </Border>
+        </Grid>
     </Grid>
 </Page>

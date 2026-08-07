@@ -51,6 +51,8 @@ public partial class MainViewModel : ViewModelBase
     public IEdgeLightingService EdgeLightingService => _appManager.EdgeLightingService;
     public PerformanceMonitor PerformanceMonitor => _performanceMonitor;
 
+    public event Action<string>? NavigateRequested;
+
     public EdgeConfig TopEdge => Config.EdgeLighting.Top;
     public EdgeConfig BottomEdge => Config.EdgeLighting.Bottom;
     public EdgeConfig LeftEdge => Config.EdgeLighting.Left;
@@ -92,6 +94,7 @@ public partial class MainViewModel : ViewModelBase
     private void Navigate(string page)
     {
         CurrentPage = page;
+        NavigateRequested?.Invoke(page);
     }
 
     [RelayCommand]
@@ -104,6 +107,28 @@ public partial class MainViewModel : ViewModelBase
 
         Config = ConfigManager.Config;
         IsEdgeLightingEnabled = Config.EdgeLighting.IsEnabled;
+    }
+
+    /// <summary>Start edge lighting explicitly.</summary>
+    public void StartEdgeLighting()
+    {
+        _appManager.StartEdgeLighting();
+        Config = ConfigManager.Config;
+        IsEdgeLightingEnabled = Config.EdgeLighting.IsEnabled;
+    }
+
+    /// <summary>Stop edge lighting explicitly.</summary>
+    public void StopEdgeLighting()
+    {
+        _appManager.StopEdgeLighting();
+        Config = ConfigManager.Config;
+        IsEdgeLightingEnabled = Config.EdgeLighting.IsEnabled;
+    }
+
+    /// <summary>Save and apply configuration changes to the running service.</summary>
+    public void ApplyConfig()
+    {
+        _appManager.ApplyConfig();
     }
 
     [RelayCommand]

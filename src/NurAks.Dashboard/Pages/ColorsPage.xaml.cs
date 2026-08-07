@@ -66,7 +66,7 @@ public sealed partial class ColorsPage : Page
                 if (edgeConfig != null)
                 {
                     edgeConfig.SetColor(color.R, color.G, color.B);
-                    ViewModel.ConfigManager.Save();
+                    ViewModel.ApplyConfig();
                     UpdateColorTexts();
                 }
             }

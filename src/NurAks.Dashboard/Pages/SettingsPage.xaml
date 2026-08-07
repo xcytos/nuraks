@@ -8,12 +8,26 @@
     mc:Ignorable="d"
     Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
 
-    <Grid Padding="24">
-        <StackPanel Spacing="24" MaxWidth="600">
-            <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}"/>
+    <Grid Padding="24" RowSpacing="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
 
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Padding="16" Spacing="16">
+        <TextBlock Grid.Row="0" Text="Settings" Style="{StaticResource TitleTextBlockStyle}"/>
+
+        <Grid Grid.Row="1" RowSpacing="16" ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource CardStyle}">
+                <StackPanel Padding="20" Spacing="12">
                     <TextBlock Text="Startup" Style="{StaticResource SubtitleTextBlockStyle}"/>
                     <ToggleSwitch x:Name="StartWithWindowsToggle" Header="Start with Windows"
                                   Toggled="StartWithWindowsToggle_Toggled"/>
@@ -22,8 +36,8 @@
                 </StackPanel>
             </Border>
 
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Padding="16" Spacing="16">
+            <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource CardStyle}">
+                <StackPanel Padding="20" Spacing="12">
                     <TextBlock Text="Behavior" Style="{StaticResource SubtitleTextBlockStyle}"/>
                     <ToggleSwitch x:Name="MinimizeToTrayToggle" Header="Minimize to tray on close"
                                   Toggled="MinimizeToTrayToggle_Toggled"/>
@@ -32,10 +46,10 @@
                 </StackPanel>
             </Border>
 
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Padding="16" Spacing="16">
+            <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource CardStyle}">
+                <StackPanel Padding="20" Spacing="12">
                     <TextBlock Text="Appearance" Style="{StaticResource SubtitleTextBlockStyle}"/>
-                    <ComboBox x:Name="ThemeComboBox" Header="Theme"
+                    <ComboBox x:Name="ThemeComboBox" Header="Theme" HorizontalAlignment="Stretch"
                               SelectionChanged="ThemeComboBox_SelectionChanged">
                         <ComboBoxItem Content="Light"/>
                         <ComboBoxItem Content="Dark"/>
@@ -44,12 +58,14 @@
                 </StackPanel>
             </Border>
 
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Padding="16" Spacing="16">
+            <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource CardStyle}">
+                <StackPanel Padding="20" Spacing="12">
                     <TextBlock Text="Reset" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                    <TextBlock Text="Restore all settings and edge configurations to their default values."
+                               Opacity="0.7" TextWrapping="Wrap"/>
                     <Button Content="Reset to Defaults" Click="ResetDefaults_Click"/>
                 </StackPanel>
             </Border>
-        </StackPanel>
+        </Grid>
     </Grid>
 </Page>

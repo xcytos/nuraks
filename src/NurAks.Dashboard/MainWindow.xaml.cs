@@ -14,8 +14,22 @@ public sealed partial class MainWindow : Window
         this.Title = "NurAks Dashboard";
         ExtendsContentIntoTitleBar = true;
 
+        ViewModel.NavigateRequested += OnNavigateRequested;
+
         NavView.SelectedItem = NavView.MenuItems[0];
         ContentFrame.Navigate(typeof(HomePage));
+    }
+
+    private void OnNavigateRequested(string page)
+    {
+        var target = NavView.MenuItems
+            .OfType<NavigationViewItem>()
+            .FirstOrDefault(item => string.Equals(item.Tag?.ToString(), page, StringComparison.OrdinalIgnoreCase));
+
+        if (target != null)
+        {
+            NavView.SelectedItem = target;
+        }
     }
 
     private void NavigationView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)

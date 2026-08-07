@@ -21,8 +21,17 @@ public sealed partial class EdgeLightingPage : Page
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        UpdateGlobalStatus();
         EdgeListView.SelectedIndex = 3;
         LoadEdge("Right");
+    }
+
+    private void UpdateGlobalStatus()
+    {
+        GlobalStatusText.Text = ViewModel.IsEdgeLightingEnabled ? "ON" : "OFF";
+        GlobalStatusText.Foreground = ViewModel.IsEdgeLightingEnabled
+            ? new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.SeaGreen)
+            : new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Gray);
     }
 
     private void EdgeListView_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -79,7 +88,7 @@ public sealed partial class EdgeLightingPage : Page
     {
         if (_loading || _currentEdge == null) return;
         _currentEdge.IsEnabled = EdgeEnabledToggle.IsOn;
-        ViewModel.ConfigManager.Save();
+        ViewModel.ApplyConfig();
     }
 
     private void StyleRadioButtons_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -95,7 +104,7 @@ public sealed partial class EdgeLightingPage : Page
                 "Ambient" => EdgeStyle.Ambient,
                 _ => EdgeStyle.Solid
             };
-            ViewModel.ConfigManager.Save();
+            ViewModel.ApplyConfig();
         }
     }
 
@@ -104,7 +113,7 @@ public sealed partial class EdgeLightingPage : Page
         if (_loading || _currentEdge == null) return;
         _currentEdge.Thickness = (int)e.NewValue;
         ThicknessText.Text = $"{(int)e.NewValue}px";
-        ViewModel.ConfigManager.Save();
+        ViewModel.ApplyConfig();
     }
 
     private void OpacitySlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
@@ -112,7 +121,7 @@ public sealed partial class EdgeLightingPage : Page
         if (_loading || _currentEdge == null) return;
         _currentEdge.Opacity = (int)e.NewValue;
         OpacityText.Text = $"{(int)e.NewValue}%";
-        ViewModel.ConfigManager.Save();
+        ViewModel.ApplyConfig();
     }
 
     private void AnimationRadioButtons_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -127,7 +136,7 @@ public sealed partial class EdgeLightingPage : Page
                 "Rainbow" => AnimationType.Rainbow,
                 _ => AnimationType.Static
             };
-            ViewModel.ConfigManager.Save();
+            ViewModel.ApplyConfig();
         }
     }
 }
