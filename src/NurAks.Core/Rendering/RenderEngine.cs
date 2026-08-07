@@ -1,7 +1,6 @@
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Brushes;
 using NurAks.Common.Interfaces;
-using Windows.Graphics.DirectX;
 using Color = Windows.UI.Color;
 
 namespace NurAks.Core.Rendering;
@@ -9,7 +8,7 @@ namespace NurAks.Core.Rendering;
 public class RenderEngine : IRenderer, IDisposable
 {
     private CanvasDevice? _device;
-    private CanvasSwapChain? _swapChain;
+    private CanvasRenderTarget? _renderTarget;
     private bool _disposed;
 
     private readonly System.Diagnostics.Stopwatch _frameTimer = new();
@@ -17,39 +16,42 @@ public class RenderEngine : IRenderer, IDisposable
     private double _lastFpsUpdate;
     private double _currentFps;
 
-    public bool IsInitialized => _device != null;
+    public bool IsInitialized => _renderTarget != null;
     public double CurrentFps => _currentFps;
+    public int Width { get; private set; }
+    public int Height { get; private set; }
 
-    public void CreateSwapChain(int width, int height)
+    /// <summary>Initialize the render target at the given size.</summary>
+    public void Initialize(int width, int height)
     {
-        if (_device == null) return;
-        _swapChain?.Dispose();
-        _swapChain = new CanvasSwapChain(
-            _device,
-            width, height,
-            96.0f,
-            DirectXPixelFormat.B8G8R8A8UIntNormalized,
-            2,
-            CanvasAlphaMode.Premultiplied);
+        _device ??= CanvasDevice.GetSharedDevice();
+        _renderTarget?.Dispose();
+        _renderTarget = new CanvasRenderTarget(_device, width, height, 96.0f);
+        Width = width;
+        Height = height;
+        _frameTimer.Restart();
     }
 
     public void BeginFrame() { }
 
     public void EndFrame()
     {
-        _swapChain?.Present();
         UpdateFps();
     }
 
-    public void Clear()
-    {
-        if (_swapChain == null) return;
-        using var ds = _swapChain.CreateDrawingSession(Color.FromArgb(255, 0, 0, 0));
-    }
+    public void Clear() { }
 
     public CanvasDrawingSession? BeginDrawing()
     {
-        return _swapChain?.CreateDrawingSession(Color.FromArgb(0, 0, 0, 0));
+        var ds = _renderTarget?.CreateDrawingSession();
+        ds?.Clear(Color.FromArgb(0, 0, 0, 0));
+        return ds;
+    }
+
+    /// <summary>Get the current frame as premultiplied BGRA pixel bytes.</summary>
+    public byte[]? GetPixelBytes()
+    {
+        return _renderTarget?.GetPixelBytes();
     }
 
     private void UpdateFps()
@@ -66,8 +68,8 @@ public class RenderEngine : IRenderer, IDisposable
 
     public void DrawRectangle(float x, float y, float width, float height, byte r, byte g, byte b, byte a)
     {
-        if (_swapChain == null) return;
-        using var ds = _swapChain.CreateDrawingSession(Color.FromArgb(0, 0, 0, 0));
+        if (_renderTarget == null) return;
+        using var ds = _renderTarget.CreateDrawingSession();
         using var brush = new CanvasSolidColorBrush(ds, Color.FromArgb(a, r, g, b));
         ds.FillRectangle(x, y, width, height, brush);
     }
@@ -82,8 +84,8 @@ public class RenderEngine : IRenderer, IDisposable
         byte r2, byte g2, byte b2, byte a2,
         bool horizontal)
     {
-        if (_swapChain == null) return;
-        using var ds = _swapChain.CreateDrawingSession(Color.FromArgb(0, 0, 0, 0));
+        if (_renderTarget == null) return;
+        using var ds = _renderTarget.CreateDrawingSession();
         using var brush = new CanvasLinearGradientBrush(ds,
             new CanvasGradientStop[] {
                 new(0, Color.FromArgb(a1, r1, g1, b1)),
@@ -107,7 +109,7 @@ public class RenderEngine : IRenderer, IDisposable
     {
         if (!_disposed)
         {
-            _swapChain?.Dispose();
+            _renderTarget?.Dispose();
             _device?.Dispose();
             _disposed = true;
         }

@@ -15,8 +15,11 @@ public class EdgeLightingService : IEdgeLightingService
     private readonly OverlayEngine _overlayEngine;
     private readonly EdgeLightingController _controller;
     private readonly EdgeLightingRenderer _renderer;
-    private RenderEngine? _renderEngine;
-    private bool _isRunning;
+    private readonly object _syncRoot = new();
+    private RenderEngine _renderEngine;
+    private Thread? _renderThread;
+    private volatile bool _isRunning;
+    private volatile bool _renderLoopActive;
     private bool _disposed;
     private DateTime _lastFrameTime;
 
@@ -28,13 +31,16 @@ public class EdgeLightingService : IEdgeLightingService
         _overlayEngine = new OverlayEngine();
         _controller = new EdgeLightingController();
         _renderer = new EdgeLightingRenderer();
+        _renderEngine = new RenderEngine();
     }
 
     /// <summary>Initialize the service and overlay.</summary>
     public async Task InitializeAsync()
     {
         await _overlayEngine.InitializeAsync();
-        _renderEngine = new RenderEngine();
+        int screenW = Win32.GetSystemMetrics(Win32.SM_CXSCREEN);
+        int screenH = Win32.GetSystemMetrics(Win32.SM_CYSCREEN);
+        _renderEngine.Initialize(screenW, screenH);
     }
 
     /// <summary>Start rendering edge lighting.</summary>
@@ -43,16 +49,38 @@ public class EdgeLightingService : IEdgeLightingService
         if (_overlayEngine.Overlay == null)
             throw new InvalidOperationException("Overlay not initialized");
 
-        _isRunning = true;
-        _lastFrameTime = DateTime.UtcNow;
+        lock (_syncRoot)
+        {
+            if (_isRunning) return;
+            _isRunning = true;
+            _lastFrameTime = DateTime.UtcNow;
+        }
+
         _overlayEngine.Show();
+        _overlayEngine.BringToFront();
+
+        _renderLoopActive = true;
+        _renderThread = new Thread(RenderLoop)
+        {
+            IsBackground = true,
+            Name = "NurAksRenderLoop"
+        };
+        _renderThread.Start();
     }
 
     /// <summary>Stop rendering.</summary>
     public void Stop()
     {
-        _isRunning = false;
+        _renderLoopActive = false;
+        _renderThread?.Join(500);
+        _renderThread = null;
+
         _overlayEngine.Hide();
+
+        lock (_syncRoot)
+        {
+            _isRunning = false;
+        }
     }
 
     /// <summary>Toggle rendering on/off.</summary>
@@ -65,19 +93,25 @@ public class EdgeLightingService : IEdgeLightingService
     /// <summary>Update configuration and apply.</summary>
     public void ApplyConfig(EdgeLightingConfig config)
     {
-        _controller.UpdateConfig(config);
+        lock (_syncRoot)
+        {
+            _controller.UpdateConfig(config);
+        }
     }
 
-    /// <summary>Render a frame (call from render loop).</summary>
+    /// <summary>Render a frame.</summary>
     public void RenderFrame()
     {
-        if (!_isRunning || _renderEngine == null) return;
+        if (!_isRunning) return;
 
         var now = DateTime.UtcNow;
         float elapsed = (float)(now - _lastFrameTime).TotalMilliseconds;
         _lastFrameTime = now;
 
-        _controller.Update(elapsed);
+        lock (_syncRoot)
+        {
+            _controller.Update(elapsed);
+        }
 
         _renderEngine.BeginFrame();
         _renderEngine.Clear();
@@ -85,15 +119,36 @@ public class EdgeLightingService : IEdgeLightingService
         using var ds = _renderEngine.BeginDrawing();
         if (ds != null)
         {
-            int screenW = Win32.GetSystemMetrics(Win32.SM_CXSCREEN);
-            int screenH = Win32.GetSystemMetrics(Win32.SM_CYSCREEN);
-            float width = screenW;
-            float height = screenH;
-
-            _renderer.Render(ds, _controller.State, width, height, elapsed);
+            lock (_syncRoot)
+            {
+                _renderer.Render(ds, _controller.State, _renderEngine.Width, _renderEngine.Height, elapsed);
+            }
         }
 
         _renderEngine.EndFrame();
+
+        var pixels = _renderEngine.GetPixelBytes();
+        if (pixels != null && _overlayEngine.Overlay is OverlayWindow overlay)
+        {
+            overlay.Update(pixels, _renderEngine.Width, _renderEngine.Height);
+        }
+    }
+
+    private void RenderLoop()
+    {
+        while (_renderLoopActive)
+        {
+            try
+            {
+                RenderFrame();
+            }
+            catch
+            {
+                // Keep the loop alive; rendering errors must not kill the service.
+            }
+
+            Thread.Sleep(16);
+        }
     }
 
     public void Dispose()
@@ -106,10 +161,11 @@ public class EdgeLightingService : IEdgeLightingService
     {
         if (!_disposed)
         {
+            Stop();
             _overlayEngine.Dispose();
             _controller.Dispose();
             _renderer.Dispose();
-            _renderEngine?.Dispose();
+            _renderEngine.Dispose();
             _disposed = true;
         }
     }

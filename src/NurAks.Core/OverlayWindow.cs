@@ -64,8 +64,6 @@ public class OverlayWindow : IOverlay
 
         if (_hwnd == IntPtr.Zero)
             throw new InvalidOperationException("Failed to create overlay window");
-
-        Win32.SetLayeredWindowAttributes(_hwnd, 0, 255, Win32.LWA_ALPHA);
     }
 
     public void Hide()
@@ -110,6 +108,58 @@ public class OverlayWindow : IOverlay
         {
             Win32.SetLayeredWindowAttributes(_hwnd, 0, opacity, Win32.LWA_ALPHA);
         }
+    }
+
+    /// <summary>
+    /// Present premultiplied BGRA pixels to the layered window.
+    /// </summary>
+    public void Update(byte[] bgrabits, int width, int height)
+    {
+        if (_hwnd == IntPtr.Zero || bgrabits == null) return;
+
+        IntPtr hdcScreen = Win32Ex.GetDC(IntPtr.Zero);
+        IntPtr hdcMem = Win32Ex.CreateCompatibleDC(hdcScreen);
+
+        var bmi = new Win32Ex.BITMAPINFO
+        {
+            bmiHeader = new Win32Ex.BITMAPINFOHEADER
+            {
+                biSize = (uint)Marshal.SizeOf<Win32Ex.BITMAPINFOHEADER>(),
+                biWidth = width,
+                biHeight = -height,
+                biPlanes = 1,
+                biBitCount = 32,
+                biCompression = Win32Ex.BI_RGB,
+                biSizeImage = (uint)(width * height * 4)
+            }
+        };
+
+        IntPtr bits;
+        IntPtr hBitmap = Win32Ex.CreateDIBSection(hdcScreen, ref bmi, Win32Ex.DIB_RGB_COLORS, out bits, IntPtr.Zero, 0);
+        if (hBitmap != IntPtr.Zero && bits != IntPtr.Zero)
+        {
+            Marshal.Copy(bgrabits, 0, bits, Math.Min(bgrabits.Length, width * height * 4));
+            IntPtr hOld = Win32Ex.SelectObject(hdcMem, hBitmap);
+
+            var ptDst = new Win32.POINT { X = 0, Y = 0 };
+            var ptSrc = new Win32.POINT { X = 0, Y = 0 };
+            var size = new Win32.SIZE { cx = width, cy = height };
+            var blend = new Win32.BLENDFUNCTION
+            {
+                BlendOp = Win32.BLENDFUNCTION.AC_SRC_OVER,
+                BlendFlags = 0,
+                SourceConstantAlpha = 255,
+                AlphaFormat = Win32.BLENDFUNCTION.AC_SRC_ALPHA
+            };
+
+            Win32.UpdateLayeredWindow(_hwnd, hdcScreen, ref ptDst, ref size, hdcMem, ref ptSrc, 0, ref blend, Win32.ULW_ALPHA);
+
+            Win32Ex.SelectObject(hdcMem, hOld);
+            Win32Ex.DeleteObject(hBitmap);
+        }
+
+        Win32Ex.DeleteDC(hdcMem);
+        Win32Ex.ReleaseDC(IntPtr.Zero, hdcScreen);
     }
 
     public float GetScaleFactor()

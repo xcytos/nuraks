@@ -98,11 +98,12 @@ public partial class MainViewModel : ViewModelBase
     private void ToggleEdgeLighting()
     {
         if (IsEdgeLightingEnabled)
-            _appManager.StartEdgeLighting();
-        else
             _appManager.StopEdgeLighting();
+        else
+            _appManager.StartEdgeLighting();
 
         Config = ConfigManager.Config;
+        IsEdgeLightingEnabled = Config.EdgeLighting.IsEnabled;
     }
 
     [RelayCommand]
