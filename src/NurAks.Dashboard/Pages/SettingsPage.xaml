@@ -12,7 +12,7 @@
         <StackPanel Spacing="24" MaxWidth="600">
             <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}"/>
 
-            <Card>
+            <Border Style="{StaticResource CardStyle}">
                 <StackPanel Padding="16" Spacing="16">
                     <TextBlock Text="Startup" Style="{StaticResource SubtitleTextBlockStyle}"/>
                     <ToggleSwitch x:Name="StartWithWindowsToggle" Header="Start with Windows"
@@ -20,9 +20,9 @@
                     <ToggleSwitch x:Name="StartMinimizedToggle" Header="Start minimized"
                                   Toggled="StartMinimizedToggle_Toggled"/>
                 </StackPanel>
-            </Card>
+            </Border>
 
-            <Card>
+            <Border Style="{StaticResource CardStyle}">
                 <StackPanel Padding="16" Spacing="16">
                     <TextBlock Text="Behavior" Style="{StaticResource SubtitleTextBlockStyle}"/>
                     <ToggleSwitch x:Name="MinimizeToTrayToggle" Header="Minimize to tray on close"
@@ -30,9 +30,9 @@
                     <ToggleSwitch x:Name="EnableNotificationsToggle" Header="Enable notifications"
                                   IsOn="True" Toggled="EnableNotificationsToggle_Toggled"/>
                 </StackPanel>
-            </Card>
+            </Border>
 
-            <Card>
+            <Border Style="{StaticResource CardStyle}">
                 <StackPanel Padding="16" Spacing="16">
                     <TextBlock Text="Appearance" Style="{StaticResource SubtitleTextBlockStyle}"/>
                     <ComboBox x:Name="ThemeComboBox" Header="Theme"
@@ -42,14 +42,14 @@
                         <ComboBoxItem Content="System" IsSelected="True"/>
                     </ComboBox>
                 </StackPanel>
-            </Card>
+            </Border>
 
-            <Card>
+            <Border Style="{StaticResource CardStyle}">
                 <StackPanel Padding="16" Spacing="16">
                     <TextBlock Text="Reset" Style="{StaticResource SubtitleTextBlockStyle}"/>
                     <Button Content="Reset to Defaults" Click="ResetDefaults_Click"/>
                 </StackPanel>
-            </Card>
+            </Border>
         </StackPanel>
     </Grid>
 </Page>

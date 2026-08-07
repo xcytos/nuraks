@@ -1,5 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NurAks.Common;
+using NurAks.Common.Interfaces;
 using NurAks.Common.Models;
 using NurAks.Core;
 using NurAks.Core.Config;
@@ -38,7 +40,7 @@ public partial class MainViewModel : ViewModelBase
 
     public MainViewModel()
     {
-        _appManager = new AppManager();
+        _appManager = new AppManager(new EdgeLightingService());
         _presetManager = new PresetManager();
         _performanceMonitor = new PerformanceMonitor();
         _config = new AppConfig();
@@ -46,7 +48,7 @@ public partial class MainViewModel : ViewModelBase
 
     public ConfigManager ConfigManager => _appManager.ConfigManager;
     public PresetManager PresetManager => _presetManager;
-    public EdgeLightingService EdgeLightingService => _appManager.EdgeLightingService;
+    public IEdgeLightingService EdgeLightingService => _appManager.EdgeLightingService;
     public PerformanceMonitor PerformanceMonitor => _performanceMonitor;
 
     public EdgeConfig TopEdge => Config.EdgeLighting.Top;
@@ -175,8 +177,8 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void ResetToDefaults()
     {
-        _configManager.ResetToDefaults();
-        Config = _configManager.Config;
+        ConfigManager.ResetToDefaults();
+        Config = ConfigManager.Config;
         IsEdgeLightingEnabled = Config.EdgeLighting.IsEnabled;
         OnPropertyChanged(nameof(TopEdge));
         OnPropertyChanged(nameof(BottomEdge));

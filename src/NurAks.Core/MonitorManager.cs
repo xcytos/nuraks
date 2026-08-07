@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using NurAks.Core.Interop;
 
 namespace NurAks.Core;
@@ -25,7 +26,7 @@ public class MonitorManager
         Win32.EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, MonitorEnumCallback, IntPtr.Zero);
     }
 
-    private bool MonitorEnumCallback(IntPtr hMonitor, IntPtr hdcMonitor, ref RECT lprcMonitor, IntPtr dwData)
+    private bool MonitorEnumCallback(IntPtr hMonitor, IntPtr hdcMonitor, ref Win32.RECT lprcMonitor, IntPtr dwData)
     {
         var info = new Win32.MONITORINFO { cbSize = Marshal.SizeOf<Win32.MONITORINFO>() };
 

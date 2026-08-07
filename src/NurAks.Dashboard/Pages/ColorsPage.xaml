@@ -12,7 +12,7 @@
         <StackPanel Spacing="24" MaxWidth="600">
             <TextBlock Text="Colors" Style="{StaticResource TitleTextBlockStyle}"/>
 
-            <Card>
+            <Border Style="{StaticResource CardStyle}">
                 <StackPanel Padding="16" Spacing="16">
                     <TextBlock Text="Top Edge Color" Style="{StaticResource SubtitleTextBlockStyle}"/>
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -20,9 +20,9 @@
                         <TextBlock x:Name="TopColorText" Text="#FFFFFF" VerticalAlignment="Center"/>
                     </StackPanel>
                 </StackPanel>
-            </Card>
+            </Border>
 
-            <Card>
+            <Border Style="{StaticResource CardStyle}">
                 <StackPanel Padding="16" Spacing="16">
                     <TextBlock Text="Bottom Edge Color" Style="{StaticResource SubtitleTextBlockStyle}"/>
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -30,9 +30,9 @@
                         <TextBlock x:Name="BottomColorText" Text="#FFFFFF" VerticalAlignment="Center"/>
                     </StackPanel>
                 </StackPanel>
-            </Card>
+            </Border>
 
-            <Card>
+            <Border Style="{StaticResource CardStyle}">
                 <StackPanel Padding="16" Spacing="16">
                     <TextBlock Text="Left Edge Color" Style="{StaticResource SubtitleTextBlockStyle}"/>
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -40,9 +40,9 @@
                         <TextBlock x:Name="LeftColorText" Text="#FFFFFF" VerticalAlignment="Center"/>
                     </StackPanel>
                 </StackPanel>
-            </Card>
+            </Border>
 
-            <Card>
+            <Border Style="{StaticResource CardStyle}">
                 <StackPanel Padding="16" Spacing="16">
                     <TextBlock Text="Right Edge Color" Style="{StaticResource SubtitleTextBlockStyle}"/>
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -50,7 +50,7 @@
                         <TextBlock x:Name="RightColorText" Text="#FFFFFF" VerticalAlignment="Center"/>
                     </StackPanel>
                 </StackPanel>
-            </Card>
+            </Border>
         </StackPanel>
     </Grid>
 </Page>

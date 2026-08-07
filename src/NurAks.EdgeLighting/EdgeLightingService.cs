@@ -1,4 +1,5 @@
 using Microsoft.Graphics.Canvas;
+using NurAks.Common.Interfaces;
 using NurAks.Common.Models;
 using NurAks.Core;
 using NurAks.Core.Interop;
@@ -9,7 +10,7 @@ namespace NurAks.EdgeLighting;
 /// <summary>
 /// Service that manages edge lighting rendering on the overlay.
 /// </summary>
-public class EdgeLightingService : IDisposable
+public class EdgeLightingService : IEdgeLightingService
 {
     private readonly OverlayEngine _overlayEngine;
     private readonly EdgeLightingController _controller;
@@ -62,9 +63,9 @@ public class EdgeLightingService : IDisposable
     }
 
     /// <summary>Update configuration and apply.</summary>
-    public void ApplyConfig(AppConfig config)
+    public void ApplyConfig(EdgeLightingConfig config)
     {
-        _controller.UpdateConfig(config.EdgeLighting);
+        _controller.UpdateConfig(config);
     }
 
     /// <summary>Render a frame (call from render loop).</summary>

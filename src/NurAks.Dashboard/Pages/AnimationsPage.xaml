@@ -12,14 +12,14 @@
         <StackPanel Spacing="24" MaxWidth="600">
             <TextBlock Text="Animations" Style="{StaticResource TitleTextBlockStyle}"/>
 
-            <Card>
+            <Border Style="{StaticResource CardStyle}">
                 <StackPanel Padding="16" Spacing="16">
                     <TextBlock Text="Animation Settings" Style="{StaticResource SubtitleTextBlockStyle}"/>
                     <TextBlock Text="Configure animations per edge in the Edge Lighting page." Opacity="0.7"/>
                 </StackPanel>
-            </Card>
+            </Border>
 
-            <Card>
+            <Border Style="{StaticResource CardStyle}">
                 <StackPanel Padding="16" Spacing="16">
                     <TextBlock Text="Animation Types" Style="{StaticResource SubtitleTextBlockStyle}"/>
 
@@ -38,7 +38,7 @@
                         <TextBlock Text="Smooth color spectrum cycle. Speed configurable." Opacity="0.7"/>
                     </StackPanel>
                 </StackPanel>
-            </Card>
+            </Border>
         </StackPanel>
     </Grid>
 </Page>

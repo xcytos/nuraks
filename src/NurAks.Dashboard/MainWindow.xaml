@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="NurAks.Dashboard.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="200" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Grid.Column="0" Spacing="4" Padding="12">
+            <Button Content="Home" Click="NavButton_Click" Tag="Home" />
+            <Button Content="Edge Lighting" Click="NavButton_Click" Tag="EdgeLighting" />
+            <Button Content="Colors" Click="NavButton_Click" Tag="Colors" />
+            <Button Content="Animations" Click="NavButton_Click" Tag="Animations" />
+            <Button Content="Presets" Click="NavButton_Click" Tag="Presets" />
+            <Button Content="Settings" Click="NavButton_Click" Tag="Settings" />
+        </StackPanel>
+
+        <Frame x:Name="ContentFrame" Grid.Column="1" />
+    </Grid>
+</Window>

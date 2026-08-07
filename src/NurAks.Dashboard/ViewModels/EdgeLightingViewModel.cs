@@ -24,17 +24,12 @@ public partial class EdgeLightingViewModel : ObservableObject
         _selectedEdge = mainViewModel.Config.EdgeLighting.Top;
     }
 
-    public EdgeConfig SelectedEdge
+    partial void OnSelectedEdgeChanged(EdgeConfig value)
     {
-        get => _selectedEdge;
-        set
-        {
-            SetProperty(ref _selectedEdge, value);
-            OnPropertyChanged(nameof(CurrentThickness));
-            OnPropertyChanged(nameof(CurrentOpacity));
-            OnPropertyChanged(nameof(CurrentStyle));
-            OnPropertyChanged(nameof(CurrentAnimation));
-        }
+        OnPropertyChanged(nameof(CurrentThickness));
+        OnPropertyChanged(nameof(CurrentOpacity));
+        OnPropertyChanged(nameof(CurrentStyle));
+        OnPropertyChanged(nameof(CurrentAnimation));
     }
 
     public int CurrentThickness

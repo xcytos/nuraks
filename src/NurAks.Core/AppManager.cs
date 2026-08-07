@@ -1,7 +1,7 @@
 using Microsoft.Win32;
+using NurAks.Common.Interfaces;
 using NurAks.Common.Models;
 using NurAks.Core.Config;
-using NurAks.EdgeLighting;
 
 namespace NurAks.Core;
 
@@ -11,16 +11,16 @@ namespace NurAks.Core;
 public class AppManager : IDisposable
 {
     private readonly ConfigManager _configManager;
-    private readonly EdgeLightingService _edgeLightingService;
+    private readonly IEdgeLightingService _edgeLightingService;
     private bool _disposed;
 
     public ConfigManager ConfigManager => _configManager;
-    public EdgeLightingService EdgeLightingService => _edgeLightingService;
+    public IEdgeLightingService EdgeLightingService => _edgeLightingService;
 
-    public AppManager()
+    public AppManager(IEdgeLightingService edgeLightingService)
     {
         _configManager = new ConfigManager();
-        _edgeLightingService = new EdgeLightingService();
+        _edgeLightingService = edgeLightingService;
     }
 
     /// <summary>Initialize the application.</summary>
@@ -28,7 +28,7 @@ public class AppManager : IDisposable
     {
         _configManager.Load();
         await _edgeLightingService.InitializeAsync();
-        _edgeLightingService.ApplyConfig(_configManager.Config);
+        _edgeLightingService.ApplyConfig(_configManager.Config.EdgeLighting);
 
         if (_configManager.Config.EdgeLighting.IsEnabled)
         {
@@ -65,7 +65,7 @@ public class AppManager : IDisposable
     public void ApplyConfig()
     {
         _configManager.Save();
-        _edgeLightingService.ApplyConfig(_configManager.Config);
+        _edgeLightingService.ApplyConfig(_configManager.Config.EdgeLighting);
     }
 
     /// <summary>Set auto-start with Windows.</summary>

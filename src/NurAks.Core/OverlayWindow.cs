@@ -30,16 +30,18 @@ public class OverlayWindow : IOverlay
 
     private void RegisterWindowClass()
     {
-        var wc = new WNDCLASSEX
+        var wc = new Win32.WNDCLASSEX
         {
-            cbSize = (uint)Marshal.SizeOf<WNDCLASSEX>(),
-            lpfnWndProc = WndProc,
+            cbSize = (uint)Marshal.SizeOf<Win32.WNDCLASSEX>(),
+            lpfnWndProc = Marshal.GetFunctionPointerForDelegate<WndProcDelegate>(WndProc),
             hInstance = Marshal.GetHINSTANCE(typeof(OverlayWindow).Module),
             lpszClassName = WINDOW_CLASS
         };
 
         Win32Ex.RegisterClassEx(ref wc);
     }
+
+    private delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
     private void CreateWindow()
     {
@@ -115,7 +117,7 @@ public class OverlayWindow : IOverlay
         return 1.0f;
     }
 
-    private IntPtr WndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
+    private static IntPtr WndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
         switch (msg)
         {
@@ -154,22 +156,5 @@ public class OverlayWindow : IOverlay
     ~OverlayWindow()
     {
         Dispose(false);
-    }
-
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct WNDCLASSEX
-    {
-        public uint cbSize;
-        public uint style;
-        public IntPtr lpfnWndProc;
-        public int cbClsExtra;
-        public int cbWndExtra;
-        public IntPtr hInstance;
-        public IntPtr hIcon;
-        public IntPtr hCursor;
-        public IntPtr hbrBackground;
-        [MarshalAs(UnmanagedType.LPWStr)] public string? lpszMenuName;
-        [MarshalAs(UnmanagedType.LPWStr)] public string? lpszClassName;
-        public IntPtr hIconSm;
     }
 }

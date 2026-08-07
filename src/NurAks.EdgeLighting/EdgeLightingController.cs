@@ -89,6 +89,8 @@ public class EdgeLightingController : IDisposable
             edge.Animation = animation;
     }
 
+    public void Update(float elapsedMs) { }
+
     public void Dispose()
     {
         Dispose(true);

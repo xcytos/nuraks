@@ -25,13 +25,13 @@
             <StackPanel Spacing="24">
                 <TextBlock x:Name="EdgeTitle" Text="Right Edge" Style="{StaticResource TitleTextBlockStyle}"/>
 
-                <Card>
+                <Border Style="{StaticResource CardStyle}">
                     <StackPanel Padding="16" Spacing="16">
                         <ToggleSwitch x:Name="EdgeEnabledToggle" Header="Enabled" Toggled="EdgeEnabledToggle_Toggled"/>
                     </StackPanel>
-                </Card>
+                </Border>
 
-                <Card>
+                <Border Style="{StaticResource CardStyle}">
                     <StackPanel Padding="16" Spacing="16">
                         <TextBlock Text="Style" Style="{StaticResource SubtitleTextBlockStyle}"/>
                         <RadioButtons x:Name="StyleRadioButtons" SelectionChanged="StyleRadioButtons_SelectionChanged">
@@ -41,27 +41,27 @@
                             <RadioButton Content="Ambient" Tag="Ambient"/>
                         </RadioButtons>
                     </StackPanel>
-                </Card>
+                </Border>
 
-                <Card>
+                <Border Style="{StaticResource CardStyle}">
                     <StackPanel Padding="16" Spacing="16">
                         <TextBlock Text="Thickness" Style="{StaticResource SubtitleTextBlockStyle}"/>
                         <Slider x:Name="ThicknessSlider" Minimum="1" Maximum="100" Value="5"
                                 ValueChanged="ThicknessSlider_ValueChanged"/>
                         <TextBlock x:Name="ThicknessText" Text="5px" Opacity="0.7"/>
                     </StackPanel>
-                </Card>
+                </Border>
 
-                <Card>
+                <Border Style="{StaticResource CardStyle}">
                     <StackPanel Padding="16" Spacing="16">
                         <TextBlock Text="Opacity" Style="{StaticResource SubtitleTextBlockStyle}"/>
                         <Slider x:Name="OpacitySlider" Minimum="0" Maximum="100" Value="100"
                                 ValueChanged="OpacitySlider_ValueChanged"/>
                         <TextBlock x:Name="OpacityText" Text="100%" Opacity="0.7"/>
                     </StackPanel>
-                </Card>
+                </Border>
 
-                <Card>
+                <Border Style="{StaticResource CardStyle}">
                     <StackPanel Padding="16" Spacing="16">
                         <TextBlock Text="Animation" Style="{StaticResource SubtitleTextBlockStyle}"/>
                         <RadioButtons x:Name="AnimationRadioButtons" SelectionChanged="AnimationRadioButtons_SelectionChanged">
@@ -70,7 +70,7 @@
                             <RadioButton Content="Rainbow" Tag="Rainbow"/>
                         </RadioButtons>
                     </StackPanel>
-                </Card>
+                </Border>
             </StackPanel>
         </ScrollViewer>
     </Grid>

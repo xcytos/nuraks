@@ -9,10 +9,10 @@ public class MonitorInfo
     public IntPtr Handle { get; set; }
 
     /// <summary>Monitor bounds in screen coordinates.</summary>
-    public RECT Bounds { get; set; }
+    public Win32.RECT Bounds { get; set; }
 
     /// <summary>Work area (excluding taskbar).</summary>
-    public RECT WorkArea { get; set; }
+    public Win32.RECT WorkArea { get; set; }
 
     /// <summary>Whether this is the primary monitor.</summary>
     public bool IsPrimary { get; set; }

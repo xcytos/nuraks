@@ -1,6 +1,7 @@
 using Microsoft.Graphics.Canvas;
 using Windows.UI;
 using NurAks.Common.Enums;
+using Color = Windows.UI.Color;
 
 namespace NurAks.Core.Rendering;
 
@@ -25,8 +26,11 @@ public class EdgeLightingRenderer : IDisposable
         foreach (var edge in state.Edges.Where(e => e.Value.IsEnabled))
         {
             var edgeConfig = edge.Value;
+            if (!Enum.TryParse<EdgePosition>(edge.Key, out var edgePosition))
+                continue;
+
             var edgeRect = EdgeGeometry.GetEdgeRect(
-                edge.Key,
+                edgePosition,
                 screenWidth,
                 screenHeight,
                 edgeConfig.Thickness);

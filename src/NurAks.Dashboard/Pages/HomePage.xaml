@@ -17,28 +17,28 @@
                      IsOpen="True"
                      Message="Edge Lighting is ready"/>
 
-            <Card>
+            <Border Style="{StaticResource CardStyle}">
                 <StackPanel Padding="16" Spacing="16">
                     <TextBlock Text="Quick Toggle" Style="{StaticResource SubtitleTextBlockStyle}"/>
                     <ToggleSwitch x:Name="EdgeLightingToggle"
                                   Header="Edge Lighting"
                                   Toggled="EdgeLightingToggle_Toggled"/>
                 </StackPanel>
-            </Card>
+            </Border>
 
-            <Card>
+            <Border Style="{StaticResource CardStyle}">
                 <StackPanel Padding="16" Spacing="16">
                     <TextBlock Text="Current Preset" Style="{StaticResource SubtitleTextBlockStyle}"/>
                     <TextBlock x:Name="CurrentPresetText" Text="None" Opacity="0.7"/>
                 </StackPanel>
-            </Card>
+            </Border>
 
-            <Card>
+            <Border Style="{StaticResource CardStyle}">
                 <StackPanel Padding="16" Spacing="16">
                     <TextBlock Text="Performance" Style="{StaticResource SubtitleTextBlockStyle}"/>
                     <TextBlock x:Name="PerformanceText" Text="FPS: -- | RAM: --MB" Opacity="0.7"/>
                 </StackPanel>
-            </Card>
+            </Border>
         </StackPanel>
     </Grid>
 </Page>
