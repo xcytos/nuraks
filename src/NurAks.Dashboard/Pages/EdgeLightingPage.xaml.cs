@@ -1,8 +1,10 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
 using NurAks.Common.Enums;
 using NurAks.Common.Models;
+using NurAks.Dashboard.Controls;
 using NurAks.Dashboard.ViewModels;
 
 namespace NurAks.Dashboard;
@@ -10,7 +12,8 @@ namespace NurAks.Dashboard;
 public sealed partial class EdgeLightingPage : Page
 {
     private MainViewModel ViewModel => App.ViewModel!;
-    private EdgeConfig _currentEdge = null!;
+    private List<EdgeConfig> _currentEdges = new();
+    private string _currentSelection = "All";
     private bool _loading;
 
     public EdgeLightingPage()
@@ -22,8 +25,9 @@ public sealed partial class EdgeLightingPage : Page
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         UpdateGlobalStatus();
-        EdgeListView.SelectedIndex = 3;
-        LoadEdge("Right");
+        PopulateGradients();
+        EdgeListView.SelectedIndex = 0;
+        LoadSelection("All");
     }
 
     private void UpdateGlobalStatus()
@@ -34,37 +38,80 @@ public sealed partial class EdgeLightingPage : Page
             : new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Gray);
     }
 
+    private void PopulateGradients()
+    {
+        _loading = true;
+        GradientComboBox.Items.Clear();
+        GradientComboBox.Items.Add(new ComboBoxItem { Content = "Solid Color", Tag = "" });
+        foreach (var gradient in ViewModel.Config.EdgeLighting.Gradients)
+        {
+            GradientComboBox.Items.Add(new ComboBoxItem { Content = gradient.Name, Tag = gradient.Id });
+        }
+        _loading = false;
+    }
+
     private void EdgeListView_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loading) return;
         if (sender is ListView listView && listView.SelectedItem is ListViewItem item)
         {
-            string edgeName = item.Tag?.ToString() ?? "Top";
-            LoadEdge(edgeName);
+            string tag = item.Tag?.ToString() ?? "All";
+            LoadSelection(tag);
         }
     }
 
-    private void LoadEdge(string edgeName)
+    private List<EdgeConfig> ResolveEdges(string tag)
+    {
+        return tag switch
+        {
+            "All" => new List<EdgeConfig>
+            {
+                ViewModel.Config.EdgeLighting.Top,
+                ViewModel.Config.EdgeLighting.Bottom,
+                ViewModel.Config.EdgeLighting.Left,
+                ViewModel.Config.EdgeLighting.Right
+            },
+            "TopBottom" => new List<EdgeConfig>
+            {
+                ViewModel.Config.EdgeLighting.Top,
+                ViewModel.Config.EdgeLighting.Bottom
+            },
+            "LeftRight" => new List<EdgeConfig>
+            {
+                ViewModel.Config.EdgeLighting.Left,
+                ViewModel.Config.EdgeLighting.Right
+            },
+            "Top" => new List<EdgeConfig> { ViewModel.Config.EdgeLighting.Top },
+            "Bottom" => new List<EdgeConfig> { ViewModel.Config.EdgeLighting.Bottom },
+            "Left" => new List<EdgeConfig> { ViewModel.Config.EdgeLighting.Left },
+            "Right" => new List<EdgeConfig> { ViewModel.Config.EdgeLighting.Right },
+            _ => new List<EdgeConfig> { ViewModel.Config.EdgeLighting.Top }
+        };
+    }
+
+    private void LoadSelection(string tag)
     {
         _loading = true;
-        _currentEdge = edgeName switch
+        _currentSelection = tag;
+        _currentEdges = ResolveEdges(tag);
+        var first = _currentEdges.First();
+
+        EdgeTitle.Text = tag switch
         {
-            "Top" => ViewModel.Config.EdgeLighting.Top,
-            "Bottom" => ViewModel.Config.EdgeLighting.Bottom,
-            "Left" => ViewModel.Config.EdgeLighting.Left,
-            "Right" => ViewModel.Config.EdgeLighting.Right,
-            _ => ViewModel.Config.EdgeLighting.Top
+            "All" => "All Edges",
+            "TopBottom" => "Top & Bottom",
+            "LeftRight" => "Left & Right",
+            _ => $"{tag} Edge"
         };
 
-        EdgeTitle.Text = $"{edgeName} Edge";
-        EdgeEnabledToggle.IsOn = _currentEdge.IsEnabled;
-        ThicknessSlider.Value = _currentEdge.Thickness;
-        OpacitySlider.Value = _currentEdge.Opacity;
+        EdgeEnabledToggle.IsOn = first.IsEnabled;
+        ThicknessSlider.Value = first.Thickness;
+        OpacitySlider.Value = first.Opacity;
 
-        ThicknessText.Text = $"{_currentEdge.Thickness}px";
-        OpacityText.Text = $"{_currentEdge.Opacity}%";
+        ThicknessText.Text = $"{first.Thickness}px";
+        OpacityText.Text = $"{first.Opacity}%";
 
-        StyleRadioButtons.SelectedIndex = _currentEdge.Style switch
+        StyleRadioButtons.SelectedIndex = first.Style switch
         {
             EdgeStyle.Solid => 0,
             EdgeStyle.Border => 1,
@@ -73,7 +120,7 @@ public sealed partial class EdgeLightingPage : Page
             _ => 0
         };
 
-        AnimationRadioButtons.SelectedIndex = _currentEdge.Animation switch
+        AnimationRadioButtons.SelectedIndex = first.Animation switch
         {
             AnimationType.Static => 0,
             AnimationType.Breathing => 1,
@@ -81,22 +128,39 @@ public sealed partial class EdgeLightingPage : Page
             _ => 0
         };
 
+        SelectGradient(first.GradientId);
+        UpdateColorUi();
         _loading = false;
+    }
+
+    private void SelectGradient(string gradientId)
+    {
+        int index = 0;
+        for (int i = 0; i < GradientComboBox.Items.Count; i++)
+        {
+            if (GradientComboBox.Items[i] is ComboBoxItem item && item.Tag?.ToString() == gradientId)
+            {
+                index = i;
+                break;
+            }
+        }
+        GradientComboBox.SelectedIndex = index;
     }
 
     private void EdgeEnabledToggle_Toggled(object sender, RoutedEventArgs e)
     {
-        if (_loading || _currentEdge == null) return;
-        _currentEdge.IsEnabled = EdgeEnabledToggle.IsOn;
+        if (_loading || _currentEdges.Count == 0) return;
+        foreach (var edge in _currentEdges)
+            edge.IsEnabled = EdgeEnabledToggle.IsOn;
         ViewModel.ApplyConfig();
     }
 
     private void StyleRadioButtons_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_loading || _currentEdge == null) return;
+        if (_loading || _currentEdges.Count == 0) return;
         if (StyleRadioButtons.SelectedItem is RadioButton radio)
         {
-            _currentEdge.Style = radio.Tag?.ToString() switch
+            var style = radio.Tag?.ToString() switch
             {
                 "Solid" => EdgeStyle.Solid,
                 "Border" => EdgeStyle.Border,
@@ -104,38 +168,100 @@ public sealed partial class EdgeLightingPage : Page
                 "Ambient" => EdgeStyle.Ambient,
                 _ => EdgeStyle.Solid
             };
+            foreach (var edge in _currentEdges)
+                edge.Style = style;
+            ViewModel.ApplyConfig();
+        }
+    }
+
+    private void GradientComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || _currentEdges.Count == 0) return;
+        if (GradientComboBox.SelectedItem is ComboBoxItem item)
+        {
+            foreach (var edge in _currentEdges)
+                edge.GradientId = item.Tag?.ToString() ?? string.Empty;
+            UpdateColorUi();
             ViewModel.ApplyConfig();
         }
     }
 
     private void ThicknessSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
-        if (_loading || _currentEdge == null) return;
-        _currentEdge.Thickness = (int)e.NewValue;
-        ThicknessText.Text = $"{(int)e.NewValue}px";
+        if (_loading || _currentEdges.Count == 0) return;
+        int value = (int)e.NewValue;
+        foreach (var edge in _currentEdges)
+            edge.Thickness = value;
+        ThicknessText.Text = $"{value}px";
         ViewModel.ApplyConfig();
     }
 
     private void OpacitySlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
-        if (_loading || _currentEdge == null) return;
-        _currentEdge.Opacity = (int)e.NewValue;
-        OpacityText.Text = $"{(int)e.NewValue}%";
+        if (_loading || _currentEdges.Count == 0) return;
+        int value = (int)e.NewValue;
+        foreach (var edge in _currentEdges)
+            edge.Opacity = value;
+        OpacityText.Text = $"{value}%";
         ViewModel.ApplyConfig();
     }
 
     private void AnimationRadioButtons_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_loading || _currentEdge == null) return;
+        if (_loading || _currentEdges.Count == 0) return;
         if (AnimationRadioButtons.SelectedItem is RadioButton radio)
         {
-            _currentEdge.Animation = radio.Tag?.ToString() switch
+            var animation = radio.Tag?.ToString() switch
             {
                 "Static" => AnimationType.Static,
                 "Breathing" => AnimationType.Breathing,
                 "Rainbow" => AnimationType.Rainbow,
                 _ => AnimationType.Static
             };
+            foreach (var edge in _currentEdges)
+                edge.Animation = animation;
+            ViewModel.ApplyConfig();
+        }
+    }
+
+    private void UpdateColorUi()
+    {
+        var gradientId = _currentEdges.Count > 0 ? _currentEdges[0].GradientId : string.Empty;
+        var gradient = ViewModel.Config.EdgeLighting.GetGradient(gradientId);
+
+        if (gradient != null && gradient.Stops.Count > 0)
+        {
+            var first = gradient.Stops[0];
+            var color = Windows.UI.Color.FromArgb(255, first.Red, first.Green, first.Blue);
+            ColorSwatch.Background = new SolidColorBrush(color);
+            ColorHexText.Text = gradient.Name;
+        }
+        else if (_currentEdges.Count > 0)
+        {
+            var edge = _currentEdges[0];
+            var color = Windows.UI.Color.FromArgb(255, edge.Red, edge.Green, edge.Blue);
+            ColorSwatch.Background = new SolidColorBrush(color);
+            ColorHexText.Text = edge.GetColorAsHex();
+        }
+    }
+
+    private async void PickColor_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentEdges.Count == 0) return;
+
+        var edge = _currentEdges[0];
+        var initialColor = Windows.UI.Color.FromArgb(255, edge.Red, edge.Green, edge.Blue);
+        var color = await ColorPickerDialog.PickColorAsync(this.XamlRoot, $"Pick {_currentSelection} Color", initialColor);
+
+        if (color.HasValue)
+        {
+            foreach (var target in _currentEdges)
+            {
+                target.SetColor(color.Value.R, color.Value.G, color.Value.B);
+                target.GradientId = string.Empty;
+            }
+            SelectGradient(string.Empty);
+            UpdateColorUi();
             ViewModel.ApplyConfig();
         }
     }

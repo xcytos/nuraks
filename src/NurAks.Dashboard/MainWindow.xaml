@@ -9,6 +9,7 @@
                         PaneDisplayMode="Left"
                         IsBackButtonVisible="Collapsed"
                         IsSettingsVisible="False"
+                        OpenPaneLength="200"
                         SelectionChanged="NavigationView_SelectionChanged">
 
             <NavigationView.MenuItems>

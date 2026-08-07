@@ -22,6 +22,9 @@ public class EdgeConfig
     /// <summary>Primary color (B).</summary>
     public byte Blue { get; set; } = 255;
 
+    /// <summary>Optional gradient id (empty = solid color).</summary>
+    public string GradientId { get; set; } = string.Empty;
+
     /// <summary>Edge thickness in pixels (1-100).</summary>
     public int Thickness { get; set; } = 5;
 

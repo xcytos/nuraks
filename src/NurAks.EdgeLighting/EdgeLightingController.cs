@@ -22,6 +22,7 @@ public class EdgeLightingController : IDisposable
     /// <summary>Update state from configuration.</summary>
     public void UpdateConfig(EdgeLightingConfig config)
     {
+        _state.Gradients = config.Gradients ?? new List<GradientConfig>();
         UpdateEdge("Top", config.Top);
         UpdateEdge("Bottom", config.Bottom);
         UpdateEdge("Left", config.Left);
@@ -41,6 +42,7 @@ public class EdgeLightingController : IDisposable
         state.Red = edge.Red;
         state.Green = edge.Green;
         state.Blue = edge.Blue;
+        state.GradientId = edge.GradientId;
         state.Thickness = edge.Thickness;
         state.Opacity = edge.Opacity;
         state.Animation = edge.Animation;

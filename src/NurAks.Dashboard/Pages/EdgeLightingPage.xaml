@@ -29,6 +29,9 @@
             </Grid.ColumnDefinitions>
 
             <ListView Grid.Column="0" x:Name="EdgeListView" SelectionChanged="EdgeListView_SelectionChanged">
+                <ListViewItem Tag="All" Content="All Edges"/>
+                <ListViewItem Tag="TopBottom" Content="Top &amp; Bottom"/>
+                <ListViewItem Tag="LeftRight" Content="Left &amp; Right"/>
                 <ListViewItem Tag="Top" Content="Top Edge"/>
                 <ListViewItem Tag="Bottom" Content="Bottom Edge"/>
                 <ListViewItem Tag="Left" Content="Left Edge"/>
@@ -39,9 +42,9 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="*"/>
+                    <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
@@ -55,6 +58,19 @@
 
                 <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource CardStyle}">
                     <StackPanel Padding="16" Spacing="12">
+                        <TextBlock Text="Color" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                        <ComboBox x:Name="GradientComboBox" Header="Gradient" SelectionChanged="GradientComboBox_SelectionChanged"/>
+                        <Button x:Name="PickColorButton" Content="Pick Solid Color" Tag="Right" Click="PickColor_Click"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <Border x:Name="ColorSwatch" Width="20" Height="20" CornerRadius="4"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"/>
+                            <TextBlock x:Name="ColorHexText" Text="#FFFFFF" Opacity="0.7"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource CardStyle}">
+                    <StackPanel Padding="16" Spacing="12">
                         <TextBlock Text="Style" Style="{StaticResource SubtitleTextBlockStyle}"/>
                         <RadioButtons x:Name="StyleRadioButtons" SelectionChanged="StyleRadioButtons_SelectionChanged">
                             <RadioButton Content="Solid" Tag="Solid"/>
@@ -65,7 +81,7 @@
                     </StackPanel>
                 </Border>
 
-                <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource CardStyle}">
+                <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource CardStyle}">
                     <StackPanel Padding="16" Spacing="12">
                         <TextBlock Text="Thickness" Style="{StaticResource SubtitleTextBlockStyle}"/>
                         <Slider x:Name="ThicknessSlider" Minimum="1" Maximum="100" Value="5"
@@ -74,7 +90,7 @@
                     </StackPanel>
                 </Border>
 
-                <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource CardStyle}">
+                <Border Grid.Row="2" Grid.Column="0" Style="{StaticResource CardStyle}">
                     <StackPanel Padding="16" Spacing="12">
                         <TextBlock Text="Opacity" Style="{StaticResource SubtitleTextBlockStyle}"/>
                         <Slider x:Name="OpacitySlider" Minimum="0" Maximum="100" Value="100"
@@ -83,7 +99,7 @@
                     </StackPanel>
                 </Border>
 
-                <Border Grid.Row="0" Grid.RowSpan="2" Grid.Column="2" Style="{StaticResource CardStyle}">
+                <Border Grid.Row="2" Grid.Column="1" Style="{StaticResource CardStyle}">
                     <StackPanel Padding="16" Spacing="12">
                         <TextBlock Text="Animation" Style="{StaticResource SubtitleTextBlockStyle}"/>
                         <RadioButtons x:Name="AnimationRadioButtons" SelectionChanged="AnimationRadioButtons_SelectionChanged">

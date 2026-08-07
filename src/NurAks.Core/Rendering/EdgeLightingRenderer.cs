@@ -1,12 +1,13 @@
 using Microsoft.Graphics.Canvas;
 using Windows.UI;
 using NurAks.Common.Enums;
+using NurAks.Common.Models;
 using Color = Windows.UI.Color;
 
 namespace NurAks.Core.Rendering;
 
 /// <summary>
-/// Renders edge lighting with styles and animations.
+/// Renders edge lighting with styles, gradients and animations.
 /// </summary>
 public class EdgeLightingRenderer : IDisposable
 {
@@ -35,18 +36,17 @@ public class EdgeLightingRenderer : IDisposable
                 screenHeight,
                 edgeConfig.Thickness);
 
-            var color = GetEdgeColor(edgeConfig, edge.Key, elapsedMs);
-            var opacity = edgeConfig.GetOpacityFloat();
+            var frame = _animationEngine.Update(edgeConfig.EdgeId, edgeConfig.GetAnimationConfig(), elapsedMs);
+            var color = GetEdgeColor(edgeConfig, frame);
+            var gradient = state.Gradients.FirstOrDefault(g => g.Id == edgeConfig.GradientId);
+            var opacity = Math.Clamp(edgeConfig.GetOpacityFloat() * frame.OpacityFactor, 0f, 1f);
 
-            RenderEdge(ds, edgeRect, edgeConfig, color, opacity);
+            RenderEdge(ds, edgeRect, edgePosition, edgeConfig, color, gradient, opacity);
         }
     }
 
-    private Color GetEdgeColor(EdgeConfigState config, string edgeId, float elapsedMs)
+    private Color GetEdgeColor(EdgeConfigState config, AnimationFrame frame)
     {
-        var animConfig = config.GetAnimationConfig();
-        var frame = _animationEngine.Update(edgeId, animConfig, elapsedMs);
-
         if (frame.ColorOverride.HasValue)
         {
             var (r, g, b) = frame.ColorOverride.Value;
@@ -56,27 +56,40 @@ public class EdgeLightingRenderer : IDisposable
         return Color.FromArgb(255, config.Red, config.Green, config.Blue);
     }
 
-    private void RenderEdge(CanvasDrawingSession ds, EdgeRect rect, EdgeConfigState config, Color color, float baseOpacity)
+    private void RenderEdge(
+        CanvasDrawingSession ds,
+        EdgeRect rect,
+        EdgePosition position,
+        EdgeConfigState config,
+        Color color,
+        GradientConfig? gradient,
+        float opacity)
     {
         var style = config.Style;
         var thickness = config.Thickness;
 
+        if (gradient != null && gradient.Stops.Count > 0)
+        {
+            _edgeRenderer.DrawGradientEdge(ds, rect, position, gradient, style, thickness, opacity);
+            return;
+        }
+
         switch (style)
         {
             case EdgeStyle.Solid:
-                _edgeRenderer.DrawSolid(ds, rect, color, thickness);
+                _edgeRenderer.DrawSolid(ds, rect, color, opacity, thickness);
                 break;
 
             case EdgeStyle.Border:
-                _edgeRenderer.DrawBorder(ds, rect, color, thickness);
+                _edgeRenderer.DrawBorder(ds, rect, color, opacity, thickness);
                 break;
 
             case EdgeStyle.Glow:
-                _edgeRenderer.DrawGlow(ds, rect, color, thickness, 10f);
+                _edgeRenderer.DrawGlow(ds, rect, color, opacity, thickness, 10f);
                 break;
 
             case EdgeStyle.Ambient:
-                _edgeRenderer.DrawAmbient(ds, rect, color, thickness, baseOpacity);
+                _edgeRenderer.DrawAmbient(ds, rect, color, opacity, thickness);
                 break;
         }
     }
@@ -112,6 +125,9 @@ public class EdgeLightingState
         ["Left"] = new EdgeConfigState { EdgeId = "Left" },
         ["Right"] = new EdgeConfigState { EdgeId = "Right" }
     };
+
+    /// <summary>Gradient library (resolved by id).</summary>
+    public List<GradientConfig> Gradients { get; set; } = new();
 }
 
 /// <summary>Configuration state for a single edge.</summary>
@@ -123,6 +139,7 @@ public class EdgeConfigState
     public byte Red { get; set; } = 255;
     public byte Green { get; set; } = 255;
     public byte Blue { get; set; } = 255;
+    public string GradientId { get; set; } = string.Empty;
     public int Thickness { get; set; } = 5;
     public int Opacity { get; set; } = 100;
     public AnimationType Animation { get; set; } = AnimationType.Static;

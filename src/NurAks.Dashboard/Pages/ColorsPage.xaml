@@ -14,54 +14,48 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="0" Text="Colors" Style="{StaticResource TitleTextBlockStyle}"/>
+        <TextBlock Grid.Row="0" Text="Gradients" Style="{StaticResource TitleTextBlockStyle}"/>
 
-        <Grid Grid.Row="1" RowSpacing="16" ColumnSpacing="16">
+        <Grid Grid.Row="1" ColumnSpacing="16">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="280"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
 
-            <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource CardStyle}">
-                <StackPanel Padding="20" Spacing="16" VerticalAlignment="Center">
-                    <TextBlock Text="Top Edge Color" Style="{StaticResource SubtitleTextBlockStyle}"/>
-                    <StackPanel Orientation="Horizontal" Spacing="16">
-                        <Button Content="Pick Color" Click="PickColor_Click" Tag="Top"/>
-                        <TextBlock x:Name="TopColorText" Text="#FFFFFF" VerticalAlignment="Center"/>
-                    </StackPanel>
+            <StackPanel Grid.Column="0" Spacing="12">
+                <ListView x:Name="GradientListView" SelectionChanged="GradientListView_SelectionChanged" Height="400">
+                    <ListView.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <Border Width="28" Height="16" CornerRadius="3"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"/>
+                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button Content="Add Gradient" Click="AddGradient_Click"/>
+                    <Button Content="Delete" Click="DeleteGradient_Click"/>
                 </StackPanel>
-            </Border>
+            </StackPanel>
 
-            <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource CardStyle}">
-                <StackPanel Padding="20" Spacing="16" VerticalAlignment="Center">
-                    <TextBlock Text="Bottom Edge Color" Style="{StaticResource SubtitleTextBlockStyle}"/>
-                    <StackPanel Orientation="Horizontal" Spacing="16">
-                        <Button Content="Pick Color" Click="PickColor_Click" Tag="Bottom"/>
-                        <TextBlock x:Name="BottomColorText" Text="#FFFFFF" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </StackPanel>
-            </Border>
+            <Border Grid.Column="1" Style="{StaticResource CardStyle}">
+                <StackPanel Padding="20" Spacing="16" x:Name="EditorPanel" Visibility="Collapsed">
+                    <TextBox x:Name="GradientNameBox" Header="Name" TextChanged="GradientNameBox_TextChanged"/>
 
-            <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource CardStyle}">
-                <StackPanel Padding="20" Spacing="16" VerticalAlignment="Center">
-                    <TextBlock Text="Left Edge Color" Style="{StaticResource SubtitleTextBlockStyle}"/>
-                    <StackPanel Orientation="Horizontal" Spacing="16">
-                        <Button Content="Pick Color" Click="PickColor_Click" Tag="Left"/>
-                        <TextBlock x:Name="LeftColorText" Text="#FFFFFF" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </StackPanel>
-            </Border>
+                    <TextBlock Text="Colors (1 primary + up to 2 secondary)" Opacity="0.8"/>
 
-            <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource CardStyle}">
-                <StackPanel Padding="20" Spacing="16" VerticalAlignment="Center">
-                    <TextBlock Text="Right Edge Color" Style="{StaticResource SubtitleTextBlockStyle}"/>
-                    <StackPanel Orientation="Horizontal" Spacing="16">
-                        <Button Content="Pick Color" Click="PickColor_Click" Tag="Right"/>
-                        <TextBlock x:Name="RightColorText" Text="#FFFFFF" VerticalAlignment="Center"/>
+                    <StackPanel x:Name="StopsPanel" Spacing="8"/>
+
+                    <Button x:Name="AddColorButton" Content="+ Add Secondary Color" Click="AddColor_Click"/>
+
+                    <TextBlock Text="Applied to edges:" Opacity="0.8"/>
+                    <StackPanel Orientation="Horizontal" Spacing="24">
+                        <CheckBox x:Name="TopCheck" Content="Top" Checked="EdgeCheck_Changed" Unchecked="EdgeCheck_Changed"/>
+                        <CheckBox x:Name="BottomCheck" Content="Bottom" Checked="EdgeCheck_Changed" Unchecked="EdgeCheck_Changed"/>
+                        <CheckBox x:Name="LeftCheck" Content="Left" Checked="EdgeCheck_Changed" Unchecked="EdgeCheck_Changed"/>
+                        <CheckBox x:Name="RightCheck" Content="Right" Checked="EdgeCheck_Changed" Unchecked="EdgeCheck_Changed"/>
                     </StackPanel>
                 </StackPanel>
             </Border>

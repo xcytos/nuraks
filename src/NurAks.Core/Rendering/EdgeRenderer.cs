@@ -2,6 +2,7 @@ using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Brushes;
 using Microsoft.Graphics.Canvas.Geometry;
 using NurAks.Common.Enums;
+using NurAks.Common.Models;
 using System.Numerics;
 using Color = Windows.UI.Color;
 
@@ -11,22 +12,22 @@ public class EdgeRenderer : IDisposable
 {
     private bool _disposed;
 
-    public void DrawSolid(CanvasDrawingSession ds, EdgeRect edge, Color color, float thickness)
+    public void DrawSolid(CanvasDrawingSession ds, EdgeRect edge, Color color, float opacity, float thickness)
     {
-        using var brush = new CanvasSolidColorBrush(ds, color);
+        using var brush = new CanvasSolidColorBrush(ds, WithOpacity(color, opacity));
         ds.FillRectangle(edge.X, edge.Y, edge.Width, edge.Height, brush);
     }
 
-    public void DrawBorder(CanvasDrawingSession ds, EdgeRect edge, Color color, float thickness)
+    public void DrawBorder(CanvasDrawingSession ds, EdgeRect edge, Color color, float opacity, float thickness)
     {
-        using var brush = new CanvasSolidColorBrush(ds, color);
+        using var brush = new CanvasSolidColorBrush(ds, WithOpacity(color, opacity));
         using var geometry = CanvasGeometry.CreateRectangle(ds, new Windows.Foundation.Rect(edge.X, edge.Y, edge.Width, edge.Height));
         ds.DrawGeometry(geometry, brush, thickness);
     }
 
-    public void DrawGlow(CanvasDrawingSession ds, EdgeRect edge, Color color, float thickness, float blurRadius)
+    public void DrawGlow(CanvasDrawingSession ds, EdgeRect edge, Color color, float opacity, float thickness, float blurRadius)
     {
-        using var brush = new CanvasSolidColorBrush(ds, Color.FromArgb(128, color.R, color.G, color.B));
+        using var brush = new CanvasSolidColorBrush(ds, WithOpacity(color, opacity * 0.5f));
         var glowThickness = thickness * 2;
         var glowOffset = thickness / 2;
         ds.FillRectangle(
@@ -35,9 +36,12 @@ public class EdgeRenderer : IDisposable
             edge.Width + glowThickness,
             edge.Height + glowThickness,
             brush);
+
+        using var coreBrush = new CanvasSolidColorBrush(ds, WithOpacity(color, opacity));
+        ds.FillRectangle(edge.X, edge.Y, edge.Width, edge.Height, coreBrush);
     }
 
-    public void DrawAmbient(CanvasDrawingSession ds, EdgeRect edge, Color color, float thickness, float opacity)
+    public void DrawAmbient(CanvasDrawingSession ds, EdgeRect edge, Color color, float opacity, float thickness)
     {
         var alpha = (byte)(255 * opacity * 0.3f);
         using var brush = new CanvasSolidColorBrush(ds, Color.FromArgb(alpha, color.R, color.G, color.B));
@@ -49,6 +53,62 @@ public class EdgeRenderer : IDisposable
             edge.Width + ambientThickness,
             edge.Height + ambientThickness,
             brush);
+    }
+
+    /// <summary>Render an edge using a gradient (linear along the edge axis).</summary>
+    public void DrawGradientEdge(
+        CanvasDrawingSession ds,
+        EdgeRect edge,
+        EdgePosition position,
+        GradientConfig gradient,
+        EdgeStyle style,
+        float thickness,
+        float opacity)
+    {
+        bool horizontal = position is EdgePosition.Top or EdgePosition.Bottom;
+        var stops = gradient.Stops
+            .Select(s => new CanvasGradientStop(
+                Math.Clamp(s.Offset, 0f, 1f),
+                WithOpacity(Color.FromArgb(255, s.Red, s.Green, s.Blue), opacity)))
+            .ToArray();
+
+        if (stops.Length == 0) return;
+
+        using var brush = new CanvasLinearGradientBrush(ds, stops);
+        if (horizontal)
+        {
+            brush.StartPoint = new Vector2(edge.X, edge.Y);
+            brush.EndPoint = new Vector2(edge.X + edge.Width, edge.Y);
+        }
+        else
+        {
+            brush.StartPoint = new Vector2(edge.X, edge.Y);
+            brush.EndPoint = new Vector2(edge.X, edge.Y + edge.Height);
+        }
+
+        switch (style)
+        {
+            case EdgeStyle.Border:
+                using (var geometry = CanvasGeometry.CreateRectangle(ds, new Windows.Foundation.Rect(edge.X, edge.Y, edge.Width, edge.Height)))
+                {
+                    ds.DrawGeometry(geometry, brush, thickness);
+                }
+                break;
+
+            case EdgeStyle.Glow:
+                ds.FillRectangle(edge.X, edge.Y, edge.Width, edge.Height, brush);
+                break;
+
+            default:
+                ds.FillRectangle(edge.X, edge.Y, edge.Width, edge.Height, brush);
+                break;
+        }
+    }
+
+    private static Color WithOpacity(Color color, float opacity)
+    {
+        int alpha = (int)(255 * Math.Clamp(opacity, 0f, 1f));
+        return Color.FromArgb((byte)alpha, color.R, color.G, color.B);
     }
 
     public void DrawWithCorners(CanvasDrawingSession ds, EdgeRect edge, Color color, float thickness, CornerStyle corner)

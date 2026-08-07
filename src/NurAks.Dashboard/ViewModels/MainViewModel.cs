@@ -131,6 +131,38 @@ public partial class MainViewModel : ViewModelBase
         _appManager.ApplyConfig();
     }
 
+    /// <summary>Add a new gradient to the library and apply.</summary>
+    public GradientConfig AddGradient(string name)
+    {
+        var gradient = new GradientConfig
+        {
+            Name = name,
+            Stops = new List<GradientStop>
+            {
+                new() { Red = 255, Green = 0, Blue = 0, Offset = 0f },
+                new() { Red = 0, Green = 0, Blue = 255, Offset = 1f }
+            }
+        };
+        Config.EdgeLighting.Gradients.Add(gradient);
+        ApplyConfig();
+        return gradient;
+    }
+
+    /// <summary>Remove a gradient from the library and clear edges referencing it.</summary>
+    public void RemoveGradient(string gradientId)
+    {
+        var gradient = Config.EdgeLighting.Gradients.FirstOrDefault(g => g.Id == gradientId);
+        if (gradient == null) return;
+
+        Config.EdgeLighting.Gradients.Remove(gradient);
+        foreach (var edge in new[] { Config.EdgeLighting.Top, Config.EdgeLighting.Bottom, Config.EdgeLighting.Left, Config.EdgeLighting.Right })
+        {
+            if (edge.GradientId == gradientId)
+                edge.GradientId = string.Empty;
+        }
+        ApplyConfig();
+    }
+
     [RelayCommand]
     private void ApplyPreset(string presetId)
     {
