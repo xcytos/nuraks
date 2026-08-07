@@ -41,6 +41,13 @@ public class EdgeLightingRenderer : IDisposable
             var gradient = state.Gradients.FirstOrDefault(g => g.Id == edgeConfig.GradientId);
             var opacity = Math.Clamp(edgeConfig.GetOpacityFloat() * frame.OpacityFactor, 0f, 1f);
 
+            if (state.HcrEnabled && state.HardwareTheme != null)
+            {
+                var (r, g, b) = state.HardwareTheme.GetAccentRgb();
+                color = Color.FromArgb(255, r, g, b);
+                gradient = null;
+            }
+
             RenderEdge(ds, edgeRect, edgePosition, edgeConfig, color, gradient, opacity);
         }
     }
@@ -128,6 +135,12 @@ public class EdgeLightingState
 
     /// <summary>Gradient library (resolved by id).</summary>
     public List<GradientConfig> Gradients { get; set; } = new();
+
+    /// <summary>Whether the hardware theme accent overrides manual colors.</summary>
+    public bool HcrEnabled { get; set; }
+
+    /// <summary>Latest hardware theme snapshot, or null when disconnected/cleared.</summary>
+    public HardwareThemeData? HardwareTheme { get; set; }
 }
 
 /// <summary>Configuration state for a single edge.</summary>

@@ -59,6 +59,9 @@
                 <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource CardStyle}">
                     <StackPanel Padding="16" Spacing="12">
                         <TextBlock Text="Color" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                        <ToggleSwitch x:Name="HcrToggle" Header="Use hardware theme (HCR)"
+                                      Toggled="HcrToggle_Toggled"/>
+                        <TextBlock x:Name="HcrStatusText" Text="HCR not connected - fallback to manual" Opacity="0.7" TextWrapping="Wrap"/>
                         <ComboBox x:Name="GradientComboBox" Header="Gradient" SelectionChanged="GradientComboBox_SelectionChanged"/>
                         <Button x:Name="PickColorButton" Content="Pick Solid Color" Tag="Right" Click="PickColor_Click"/>
                         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">

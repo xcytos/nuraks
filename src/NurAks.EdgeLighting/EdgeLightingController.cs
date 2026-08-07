@@ -22,6 +22,7 @@ public class EdgeLightingController : IDisposable
     /// <summary>Update state from configuration.</summary>
     public void UpdateConfig(EdgeLightingConfig config)
     {
+        _state.HcrEnabled = config.HcrEnabled;
         _state.Gradients = (config.Gradients ?? new List<GradientConfig>())
             .Select(g => g.Clone())
             .ToList();
@@ -29,6 +30,12 @@ public class EdgeLightingController : IDisposable
         UpdateEdge("Bottom", config.Bottom);
         UpdateEdge("Left", config.Left);
         UpdateEdge("Right", config.Right);
+    }
+
+    /// <summary>Apply the latest hardware theme, or clear it (null) to fall back to manual colors.</summary>
+    public void ApplyHardwareTheme(HardwareThemeData? theme)
+    {
+        _state.HardwareTheme = theme;
     }
 
     private void UpdateEdge(string edgeId, EdgeConfig edge)

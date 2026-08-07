@@ -11,4 +11,7 @@ public interface IEdgeLightingService : IDisposable
     void ApplyConfig(EdgeLightingConfig config);
     void Start();
     void Stop();
+
+    /// <summary>Apply the latest hardware theme, or null to clear it (fall back to manual colors).</summary>
+    void ApplyHardwareTheme(HardwareThemeData? theme);
 }

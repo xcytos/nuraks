@@ -5,6 +5,7 @@ using NurAks.Common.Interfaces;
 using NurAks.Common.Models;
 using NurAks.Core;
 using NurAks.Core.Config;
+using NurAks.Core.Hardware;
 using NurAks.EdgeLighting;
 using NurAks.Presets;
 
@@ -18,7 +19,9 @@ public partial class MainViewModel : ViewModelBase
     private readonly AppManager _appManager;
     private readonly PresetManager _presetManager;
     private readonly PerformanceMonitor _performanceMonitor;
+    private readonly IHardwareThemeObserver _themeObserver;
     private System.Windows.Forms.Timer? _performanceTimer;
+    private CancellationTokenSource? _reconnectCts;
 
     [ObservableProperty]
     private string _currentPage = "Home";
@@ -38,11 +41,18 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     private string _performanceText = "FPS: -- | RAM: --MB | CPU: --%";
 
+    [ObservableProperty]
+    private HardwareThemeData _hardwareTheme = new();
+
+    [ObservableProperty]
+    private bool _hardwareConnected;
+
     public MainViewModel()
     {
         _appManager = new AppManager(new EdgeLightingService());
         _presetManager = new PresetManager();
         _performanceMonitor = new PerformanceMonitor();
+        _themeObserver = new HardwareThemeClient();
         _config = new AppConfig();
     }
 
@@ -78,6 +88,10 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(BuiltInPresets));
         OnPropertyChanged(nameof(CustomPresets));
 
+        _themeObserver.ThemeChanged += OnThemeChanged;
+        _themeObserver.ConnectionChanged += OnThemeConnectionChanged;
+        _ = ConnectHardwareThemeAsync();
+
         _performanceMonitor.Start();
         _performanceTimer = new System.Windows.Forms.Timer { Interval = 1000 };
         _performanceTimer.Tick += (s, e) =>
@@ -88,6 +102,79 @@ public partial class MainViewModel : ViewModelBase
         _performanceTimer.Start();
 
         StatusMessage = $"Loaded {PresetManager.Presets.Count} presets";
+    }
+
+    /// <summary>Connect to the hardware theme runtime. Fails silently; perception is additive.</summary>
+    private async Task ConnectHardwareThemeAsync()
+    {
+        await _themeObserver.ConnectAsync();
+        if (!_themeObserver.IsConnected)
+            StartReconnectLoop();
+    }
+
+    private void StartReconnectLoop()
+    {
+        if (_reconnectCts != null) return;
+        _reconnectCts = new CancellationTokenSource();
+        _ = ReconnectLoopAsync(_reconnectCts.Token);
+    }
+
+    private void StopReconnectLoop()
+    {
+        _reconnectCts?.Cancel();
+        _reconnectCts?.Dispose();
+        _reconnectCts = null;
+    }
+
+    private async Task ReconnectLoopAsync(CancellationToken token)
+    {
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), token);
+                if (_themeObserver.IsConnected)
+                {
+                    StopReconnectLoop();
+                    return;
+                }
+                await _themeObserver.ConnectAsync();
+                if (_themeObserver.IsConnected)
+                {
+                    StopReconnectLoop();
+                    return;
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private void OnThemeChanged(HardwareThemeData theme)
+    {
+        EdgeLightingService.ApplyHardwareTheme(theme);
+        if (App.MainWindow != null)
+            App.MainWindow.DispatcherQueue.TryEnqueue(() => HardwareTheme = theme);
+    }
+
+    private void OnThemeConnectionChanged(bool connected)
+    {
+        if (!connected)
+        {
+            EdgeLightingService.ApplyHardwareTheme(null);
+            StartReconnectLoop();
+        }
+        else
+        {
+            StopReconnectLoop();
+        }
+
+        if (App.MainWindow != null)
+            App.MainWindow.DispatcherQueue.TryEnqueue(() =>
+            {
+                HardwareConnected = connected;
+                if (!connected)
+                    HardwareTheme = new HardwareThemeData();
+            });
     }
 
     [RelayCommand]

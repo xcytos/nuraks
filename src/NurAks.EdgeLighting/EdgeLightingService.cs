@@ -99,6 +99,15 @@ public class EdgeLightingService : IEdgeLightingService
         }
     }
 
+    /// <summary>Apply the latest hardware theme, or clear it (null) to fall back to manual colors.</summary>
+    public void ApplyHardwareTheme(HardwareThemeData? theme)
+    {
+        lock (_syncRoot)
+        {
+            _controller.ApplyHardwareTheme(theme);
+        }
+    }
+
     /// <summary>Render a frame.</summary>
     public void RenderFrame()
     {

@@ -50,6 +50,12 @@ public class EdgeLightingConfig
     /// <summary>Whether edge lighting is enabled globally.</summary>
     public bool IsEnabled { get; set; } = false;
 
+    /// <summary>
+    /// Whether the hardware theme (HCR) accent color overrides manual colors
+    /// on all enabled edges when connected.
+    /// </summary>
+    public bool HcrEnabled { get; set; } = false;
+
     /// <summary>Library of reusable gradients.</summary>
     public List<GradientConfig> Gradients { get; set; } = CreateDefaultGradients();
 

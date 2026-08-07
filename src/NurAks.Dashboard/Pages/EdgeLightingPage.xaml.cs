@@ -20,14 +20,71 @@ public sealed partial class EdgeLightingPage : Page
     {
         this.InitializeComponent();
         this.Loaded += OnLoaded;
+        this.Unloaded += OnUnloaded;
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        ViewModel.PropertyChanged += ViewModel_PropertyChanged;
+        _loading = true;
+        HcrToggle.IsOn = ViewModel.Config.EdgeLighting.HcrEnabled;
+        _loading = false;
         UpdateGlobalStatus();
         PopulateGradients();
         EdgeListView.SelectedIndex = 0;
         LoadSelection("All");
+        UpdateHcrUi();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        ViewModel.PropertyChanged -= ViewModel_PropertyChanged;
+    }
+
+    private void ViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.HardwareConnected) ||
+            e.PropertyName == nameof(MainViewModel.HardwareTheme))
+        {
+            UpdateHcrUi();
+        }
+    }
+
+    private void HcrToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        ViewModel.Config.EdgeLighting.HcrEnabled = HcrToggle.IsOn;
+        ViewModel.ApplyConfig();
+        UpdateHcrUi();
+    }
+
+    private bool IsHcrActive => ViewModel.Config.EdgeLighting.HcrEnabled && ViewModel.HardwareConnected;
+
+    private void UpdateHcrUi()
+    {
+        if (HcrToggle == null) return;
+
+        if (ViewModel.Config.EdgeLighting.HcrEnabled && ViewModel.HardwareConnected)
+        {
+            HcrStatusText.Text = "HCR connected - using hardware accent";
+            var (r, g, b) = ViewModel.HardwareTheme.GetAccentRgb();
+            HcrStatusText.Text = $"HCR connected - accent #{r:X2}{g:X2}{b:X2}";
+            HcrStatusText.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.SeaGreen);
+            ColorSwatch.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, r, g, b));
+            ColorHexText.Text = $"#{r:X2}{g:X2}{b:X2}";
+            GradientComboBox.IsEnabled = false;
+            PickColorButton.IsEnabled = false;
+        }
+        else
+        {
+            HcrStatusText.Text = ViewModel.HardwareConnected
+                ? "HCR off - using manual colors"
+                : "HCR not connected - fallback to manual";
+            HcrStatusText.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Gray);
+            GradientComboBox.IsEnabled = true;
+            PickColorButton.IsEnabled = true;
+            UpdateColorUi();
+        }
     }
 
     private void UpdateGlobalStatus()
