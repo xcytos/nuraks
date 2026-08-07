@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NurAks.Common.Models;
+using NurAks.Core;
 using NurAks.Core.Config;
 using NurAks.EdgeLighting;
 using NurAks.Presets;
@@ -12,9 +13,10 @@ namespace NurAks.Dashboard.ViewModels;
 /// </summary>
 public partial class MainViewModel : ViewModelBase
 {
-    private readonly ConfigManager _configManager;
+    private readonly AppManager _appManager;
     private readonly PresetManager _presetManager;
-    private readonly EdgeLightingService _edgeLightingService;
+    private readonly PerformanceMonitor _performanceMonitor;
+    private System.Windows.Forms.Timer? _performanceTimer;
 
     [ObservableProperty]
     private string _currentPage = "Home";
@@ -31,17 +33,21 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     private string _statusMessage = "Ready";
 
+    [ObservableProperty]
+    private string _performanceText = "FPS: -- | RAM: --MB | CPU: --%";
+
     public MainViewModel()
     {
-        _configManager = new ConfigManager();
+        _appManager = new AppManager();
         _presetManager = new PresetManager();
-        _edgeLightingService = new EdgeLightingService();
+        _performanceMonitor = new PerformanceMonitor();
         _config = new AppConfig();
     }
 
-    public ConfigManager ConfigManager => _configManager;
+    public ConfigManager ConfigManager => _appManager.ConfigManager;
     public PresetManager PresetManager => _presetManager;
-    public EdgeLightingService EdgeLightingService => _edgeLightingService;
+    public EdgeLightingService EdgeLightingService => _appManager.EdgeLightingService;
+    public PerformanceMonitor PerformanceMonitor => _performanceMonitor;
 
     public EdgeConfig TopEdge => Config.EdgeLighting.Top;
     public EdgeConfig BottomEdge => Config.EdgeLighting.Bottom;
@@ -55,9 +61,10 @@ public partial class MainViewModel : ViewModelBase
     {
         await base.InitializeAsync();
 
-        _configManager.Load();
+        StartupHelper.EnsureDirectories();
         _presetManager.Initialize();
-        Config = _configManager.Config;
+        await _appManager.InitializeAsync();
+        Config = ConfigManager.Config;
 
         IsEdgeLightingEnabled = Config.EdgeLighting.IsEnabled;
         OnPropertyChanged(nameof(TopEdge));
@@ -66,6 +73,15 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(RightEdge));
         OnPropertyChanged(nameof(BuiltInPresets));
         OnPropertyChanged(nameof(CustomPresets));
+
+        _performanceMonitor.Start();
+        _performanceTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+        _performanceTimer.Tick += (s, e) =>
+        {
+            _performanceMonitor.Update();
+            PerformanceText = _performanceMonitor.GetSummary();
+        };
+        _performanceTimer.Start();
 
         StatusMessage = $"Loaded {PresetManager.Presets.Count} presets";
     }
@@ -79,13 +95,12 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void ToggleEdgeLighting()
     {
-        Config.EdgeLighting.IsEnabled = IsEdgeLightingEnabled;
-        SaveConfig();
-
         if (IsEdgeLightingEnabled)
-            _edgeLightingService.Start();
+            _appManager.StartEdgeLighting();
         else
-            _edgeLightingService.Stop();
+            _appManager.StopEdgeLighting();
+
+        Config = ConfigManager.Config;
     }
 
     [RelayCommand]
@@ -172,7 +187,6 @@ public partial class MainViewModel : ViewModelBase
 
     private void SaveConfig()
     {
-        _configManager.Save();
-        _edgeLightingService.ApplyConfig(Config);
+        _appManager.ApplyConfig();
     }
 }
