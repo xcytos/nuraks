@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="NurAks.Dashboard.EdgeLightingPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+
+    <Grid Padding="24">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="200"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <ListView Grid.Column="0" SelectionChanged="EdgeListView_SelectionChanged">
+            <ListViewItem Tag="Top" Content="Top Edge"/>
+            <ListViewItem Tag="Bottom" Content="Bottom Edge"/>
+            <ListViewItem Tag="Left" Content="Left Edge"/>
+            <ListViewItem Tag="Right" Content="Right Edge" IsSelected="True"/>
+        </ListView>
+
+        <ScrollViewer Grid.Column="1" Padding="24">
+            <StackPanel Spacing="24">
+                <TextBlock x:Name="EdgeTitle" Text="Right Edge" Style="{StaticResource TitleTextBlockStyle}"/>
+
+                <Card>
+                    <StackPanel Padding="16" Spacing="16">
+                        <ToggleSwitch x:Name="EdgeEnabledToggle" Header="Enabled" Toggled="EdgeEnabledToggle_Toggled"/>
+                    </StackPanel>
+                </Card>
+
+                <Card>
+                    <StackPanel Padding="16" Spacing="16">
+                        <TextBlock Text="Style" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                        <RadioButtons x:Name="StyleRadioButtons" SelectionChanged="StyleRadioButtons_SelectionChanged">
+                            <RadioButton Content="Solid" Tag="Solid"/>
+                            <RadioButton Content="Border" Tag="Border"/>
+                            <RadioButton Content="Glow" Tag="Glow" IsChecked="True"/>
+                            <RadioButton Content="Ambient" Tag="Ambient"/>
+                        </RadioButtons>
+                    </StackPanel>
+                </Card>
+
+                <Card>
+                    <StackPanel Padding="16" Spacing="16">
+                        <TextBlock Text="Thickness" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                        <Slider x:Name="ThicknessSlider" Minimum="1" Maximum="100" Value="5"
+                                ValueChanged="ThicknessSlider_ValueChanged"/>
+                        <TextBlock x:Name="ThicknessText" Text="5px" Opacity="0.7"/>
+                    </StackPanel>
+                </Card>
+
+                <Card>
+                    <StackPanel Padding="16" Spacing="16">
+                        <TextBlock Text="Opacity" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                        <Slider x:Name="OpacitySlider" Minimum="0" Maximum="100" Value="100"
+                                ValueChanged="OpacitySlider_ValueChanged"/>
+                        <TextBlock x:Name="OpacityText" Text="100%" Opacity="0.7"/>
+                    </StackPanel>
+                </Card>
+
+                <Card>
+                    <StackPanel Padding="16" Spacing="16">
+                        <TextBlock Text="Animation" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                        <RadioButtons x:Name="AnimationRadioButtons" SelectionChanged="AnimationRadioButtons_SelectionChanged">
+                            <RadioButton Content="Static" Tag="Static" IsChecked="True"/>
+                            <RadioButton Content="Breathing" Tag="Breathing"/>
+                            <RadioButton Content="Rainbow" Tag="Rainbow"/>
+                        </RadioButtons>
+                    </StackPanel>
+                </Card>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>

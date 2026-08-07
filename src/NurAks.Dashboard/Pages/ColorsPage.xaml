@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="NurAks.Dashboard.ColorsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+
+    <Grid Padding="24">
+        <StackPanel Spacing="24" MaxWidth="600">
+            <TextBlock Text="Colors" Style="{StaticResource TitleTextBlockStyle}"/>
+
+            <Card>
+                <StackPanel Padding="16" Spacing="16">
+                    <TextBlock Text="Top Edge Color" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Pick Color" Click="PickColor_Click" Tag="Top"/>
+                        <TextBlock x:Name="TopColorText" Text="#FFFFFF" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </StackPanel>
+            </Card>
+
+            <Card>
+                <StackPanel Padding="16" Spacing="16">
+                    <TextBlock Text="Bottom Edge Color" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Pick Color" Click="PickColor_Click" Tag="Bottom"/>
+                        <TextBlock x:Name="BottomColorText" Text="#FFFFFF" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </StackPanel>
+            </Card>
+
+            <Card>
+                <StackPanel Padding="16" Spacing="16">
+                    <TextBlock Text="Left Edge Color" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Pick Color" Click="PickColor_Click" Tag="Left"/>
+                        <TextBlock x:Name="LeftColorText" Text="#FFFFFF" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </StackPanel>
+            </Card>
+
+            <Card>
+                <StackPanel Padding="16" Spacing="16">
+                    <TextBlock Text="Right Edge Color" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Pick Color" Click="PickColor_Click" Tag="Right"/>
+                        <TextBlock x:Name="RightColorText" Text="#FFFFFF" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </StackPanel>
+            </Card>
+        </StackPanel>
+    </Grid>
+</Page>

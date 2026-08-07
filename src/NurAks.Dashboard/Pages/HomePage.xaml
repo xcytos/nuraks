@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="NurAks.Dashboard.HomePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+
+    <Grid Padding="24">
+        <StackPanel Spacing="24" MaxWidth="600" HorizontalAlignment="Center">
+            <TextBlock Text="NurAks Dashboard" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,16"/>
+
+            <InfoBar x:Name="StatusInfoBar"
+                     Severity="Informational"
+                     IsOpen="True"
+                     Message="Edge Lighting is ready"/>
+
+            <Card>
+                <StackPanel Padding="16" Spacing="16">
+                    <TextBlock Text="Quick Toggle" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                    <ToggleSwitch x:Name="EdgeLightingToggle"
+                                  Header="Edge Lighting"
+                                  Toggled="EdgeLightingToggle_Toggled"/>
+                </StackPanel>
+            </Card>
+
+            <Card>
+                <StackPanel Padding="16" Spacing="16">
+                    <TextBlock Text="Current Preset" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                    <TextBlock x:Name="CurrentPresetText" Text="None" Opacity="0.7"/>
+                </StackPanel>
+            </Card>
+
+            <Card>
+                <StackPanel Padding="16" Spacing="16">
+                    <TextBlock Text="Performance" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                    <TextBlock x:Name="PerformanceText" Text="FPS: -- | RAM: --MB" Opacity="0.7"/>
+                </StackPanel>
+            </Card>
+        </StackPanel>
+    </Grid>
+</Page>
