@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>NurAks.EdgeLighting</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NurAks.Common\NurAks.Common.csproj" />
+    <ProjectReference Include="..\NurAks.Core\NurAks.Core.csproj" />
+  </ItemGroup>
+
+</Project>

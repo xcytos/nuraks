@@ -1,0 +1,71 @@
+using NurAks.Common.Enums;
+
+namespace NurAks.Common.Models;
+
+/// <summary>
+/// Configuration for a single edge (Top, Bottom, Left, Right).
+/// </summary>
+public class EdgeConfig
+{
+    /// <summary>Whether this edge is enabled.</summary>
+    public bool IsEnabled { get; set; } = false;
+
+    /// <summary>Visual style for this edge.</summary>
+    public EdgeStyle Style { get; set; } = EdgeStyle.Solid;
+
+    /// <summary>Primary color (R, G, B).</summary>
+    public byte Red { get; set; } = 255;
+
+    /// <summary>Primary color (G).</summary>
+    public byte Green { get; set; } = 255;
+
+    /// <summary>Primary color (B).</summary>
+    public byte Blue { get; set; } = 255;
+
+    /// <summary>Edge thickness in pixels (1-100).</summary>
+    public int Thickness { get; set; } = 5;
+
+    /// <summary>Edge opacity (0-100).</summary>
+    public int Opacity { get; set; } = 100;
+
+    /// <summary>Corner treatment style.</summary>
+    public CornerStyle Corner { get; set; } = CornerStyle.Sharp;
+
+    /// <summary>Animation type for this edge.</summary>
+    public AnimationType Animation { get; set; } = AnimationType.Static;
+
+    /// <summary>Animation speed multiplier (0.1-10.0).</summary>
+    public float AnimationSpeed { get; set; } = 1.0f;
+
+    /// <summary>Animation intensity for breathing (0-100).</summary>
+    public int AnimationIntensity { get; set; } = 50;
+
+    /// <summary>Get color as RGB tuple.</summary>
+    public (byte R, byte G, byte B) GetColor() => (Red, Green, Blue);
+
+    /// <summary>Set color from RGB values.</summary>
+    public void SetColor(byte r, byte g, byte b)
+    {
+        Red = r;
+        Green = g;
+        Blue = b;
+    }
+
+    /// <summary>Set color from hex string (#RRGGBB).</summary>
+    public void SetColorFromHex(string hex)
+    {
+        hex = hex.TrimStart('#');
+        if (hex.Length == 6)
+        {
+            Red = Convert.ToByte(hex.Substring(0, 2), 16);
+            Green = Convert.ToByte(hex.Substring(2, 2), 16);
+            Blue = Convert.ToByte(hex.Substring(4, 2), 16);
+        }
+    }
+
+    /// <summary>Get color as hex string.</summary>
+    public string GetColorAsHex() => $"#{Red:X2}{Green:X2}{Blue:X2}";
+
+    /// <summary>Get opacity as float (0.0-1.0).</summary>
+    public float GetOpacityFloat() => Opacity / 100f;
+}
