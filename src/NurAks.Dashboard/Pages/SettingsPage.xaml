@@ -26,9 +26,9 @@
                 <StackPanel Padding="16" Spacing="16">
                     <TextBlock Text="Behavior" Style="{StaticResource SubtitleTextBlockStyle}"/>
                     <ToggleSwitch x:Name="MinimizeToTrayToggle" Header="Minimize to tray on close"
-                                  IsOn="True" Toggled="MinimizeToTrayToggle_Toggled"/>
+                                  Toggled="MinimizeToTrayToggle_Toggled"/>
                     <ToggleSwitch x:Name="EnableNotificationsToggle" Header="Enable notifications"
-                                  IsOn="True" Toggled="EnableNotificationsToggle_Toggled"/>
+                                  Toggled="EnableNotificationsToggle_Toggled"/>
                 </StackPanel>
             </Border>
 

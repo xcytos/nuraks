@@ -42,6 +42,7 @@ public sealed partial class SettingsPage : Page
 
     private void ThemeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (_viewModel == null) return;
         if (ThemeComboBox.SelectedItem is ComboBoxItem item)
         {
             _viewModel.SelectedTheme = item.Content?.ToString() ?? "System";

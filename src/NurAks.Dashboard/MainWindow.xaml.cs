@@ -13,14 +13,17 @@ public sealed partial class MainWindow : Window
         this.InitializeComponent();
         this.Title = "NurAks Dashboard";
         ExtendsContentIntoTitleBar = true;
+
+        NavView.SelectedItem = NavView.MenuItems[0];
         ContentFrame.Navigate(typeof(HomePage));
     }
 
-    private void NavButton_Click(object sender, RoutedEventArgs e)
+    private void NavigationView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
-        if (sender is Button btn && btn.Tag is string tag)
+        if (args.SelectedItem is NavigationViewItem item)
         {
-            Type pageType = tag switch
+            string pageTag = item.Tag?.ToString() ?? "Home";
+            Type pageType = pageTag switch
             {
                 "Home" => typeof(HomePage),
                 "EdgeLighting" => typeof(EdgeLightingPage),
@@ -30,6 +33,7 @@ public sealed partial class MainWindow : Window
                 "Settings" => typeof(SettingsPage),
                 _ => typeof(HomePage)
             };
+
             try
             {
                 ContentFrame.Navigate(pageType);
@@ -41,7 +45,7 @@ public sealed partial class MainWindow : Window
                     "NurAks", "crash.log");
                 System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(logPath)!);
                 System.IO.File.AppendAllText(logPath,
-                    $"[{DateTime.Now}] NAVIGATE to {tag}: {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}\n---\n");
+                    $"[{DateTime.Now}] NAVIGATE to {pageTag}: {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}\n---\n");
                 throw;
             }
         }

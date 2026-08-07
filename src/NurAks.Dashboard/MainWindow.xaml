@@ -5,20 +5,46 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="200" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
+        <NavigationView x:Name="NavView"
+                        PaneDisplayMode="Left"
+                        IsBackButtonVisible="Collapsed"
+                        IsSettingsVisible="False"
+                        SelectionChanged="NavigationView_SelectionChanged">
 
-        <StackPanel Grid.Column="0" Spacing="4" Padding="12">
-            <Button Content="Home" Click="NavButton_Click" Tag="Home" />
-            <Button Content="Edge Lighting" Click="NavButton_Click" Tag="EdgeLighting" />
-            <Button Content="Colors" Click="NavButton_Click" Tag="Colors" />
-            <Button Content="Animations" Click="NavButton_Click" Tag="Animations" />
-            <Button Content="Presets" Click="NavButton_Click" Tag="Presets" />
-            <Button Content="Settings" Click="NavButton_Click" Tag="Settings" />
-        </StackPanel>
+            <NavigationView.MenuItems>
+                <NavigationViewItem Content="Home" Tag="Home">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE80F;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Edge Lighting" Tag="EdgeLighting">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE73E;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Colors" Tag="Colors">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE790;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Animations" Tag="Animations">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE768;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Presets" Tag="Presets">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE8FD;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Settings" Tag="Settings">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE713;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
 
-        <Frame x:Name="ContentFrame" Grid.Column="1" />
+            <Frame x:Name="ContentFrame" />
+        </NavigationView>
     </Grid>
 </Window>
