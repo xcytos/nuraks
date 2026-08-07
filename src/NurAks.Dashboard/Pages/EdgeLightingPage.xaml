@@ -14,11 +14,11 @@
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <ListView Grid.Column="0" SelectionChanged="EdgeListView_SelectionChanged">
+        <ListView Grid.Column="0" x:Name="EdgeListView" SelectionChanged="EdgeListView_SelectionChanged">
             <ListViewItem Tag="Top" Content="Top Edge"/>
             <ListViewItem Tag="Bottom" Content="Bottom Edge"/>
             <ListViewItem Tag="Left" Content="Left Edge"/>
-            <ListViewItem Tag="Right" Content="Right Edge" IsSelected="True"/>
+            <ListViewItem Tag="Right" Content="Right Edge"/>
         </ListView>
 
         <ScrollViewer Grid.Column="1" Padding="24">
