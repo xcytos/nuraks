@@ -168,8 +168,8 @@ public sealed partial class EdgeLightingPage : Page
         SoftnessSlider.Value = first.Softness;
         BlurRadiusSlider.Value = first.BlurRadius;
 
-        ThicknessText.Text = $"{first.Thickness}px";
-        OpacityText.Text = $"{first.Opacity}%";
+        ThicknessText.Text = first.Thickness.ToString();
+        OpacityText.Text = first.Opacity.ToString();
         FalloffText.Text = first.Falloff.ToString();
         SoftnessText.Text = first.Softness.ToString();
         BlurRadiusText.Text = first.BlurRadius.ToString();
@@ -183,21 +183,21 @@ public sealed partial class EdgeLightingPage : Page
             _ => 0
         };
 
-        StyleRadioButtons.SelectedIndex = first.Style switch
+        switch (first.Style)
         {
-            EdgeStyle.Solid => 0,
-            EdgeStyle.Border => 1,
-            EdgeStyle.Glow => 2,
-            EdgeStyle.Ambient => 3,
-            _ => 0
-        };
+            case EdgeStyle.Solid: StyleSolid.IsChecked = true; break;
+            case EdgeStyle.Border: StyleBorder.IsChecked = true; break;
+            case EdgeStyle.Glow: StyleGlow.IsChecked = true; break;
+            case EdgeStyle.Ambient: StyleAmbient.IsChecked = true; break;
+            default: StyleGlow.IsChecked = true; break;
+        }
 
-        AnimationRadioButtons.SelectedIndex = first.Animation switch
+        switch (first.Animation)
         {
-            AnimationType.Static => 0,
-            AnimationType.Breathing => 1,
-            AnimationType.Rainbow => 2,
-            _ => 0
+            case AnimationType.Static: AnimStatic.IsChecked = true; break;
+            case AnimationType.Breathing: AnimBreathing.IsChecked = true; break;
+            case AnimationType.Rainbow: AnimRainbow.IsChecked = true; break;
+            default: AnimStatic.IsChecked = true; break;
         };
 
         SelectGradient(first.GradientId);
@@ -227,10 +227,10 @@ public sealed partial class EdgeLightingPage : Page
         ViewModel.ApplyConfig();
     }
 
-    private void StyleRadioButtons_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void StyleRadio_Checked(object sender, RoutedEventArgs e)
     {
         if (_loading || _currentEdges.Count == 0) return;
-        if (StyleRadioButtons.SelectedItem is RadioButton radio)
+        if (sender is RadioButton radio && radio.IsChecked == true)
         {
             var style = radio.Tag?.ToString() switch
             {
@@ -264,7 +264,7 @@ public sealed partial class EdgeLightingPage : Page
         int value = (int)e.NewValue;
         foreach (var edge in _currentEdges)
             edge.Thickness = value;
-        ThicknessText.Text = $"{value}px";
+        ThicknessText.Text = value.ToString();
         ViewModel.ApplyConfig();
     }
 
@@ -274,14 +274,14 @@ public sealed partial class EdgeLightingPage : Page
         int value = (int)e.NewValue;
         foreach (var edge in _currentEdges)
             edge.Opacity = value;
-        OpacityText.Text = $"{value}%";
+        OpacityText.Text = value.ToString();
         ViewModel.ApplyConfig();
     }
 
-    private void AnimationRadioButtons_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void AnimRadio_Checked(object sender, RoutedEventArgs e)
     {
         if (_loading || _currentEdges.Count == 0) return;
-        if (AnimationRadioButtons.SelectedItem is RadioButton radio)
+        if (sender is RadioButton radio && radio.IsChecked == true)
         {
             var animation = radio.Tag?.ToString() switch
             {
