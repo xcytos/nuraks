@@ -66,21 +66,26 @@
                     </Border>
 
                     <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource CardStyle}">
-                        <Grid Padding="8,6" RowSpacing="2" ColumnSpacing="4">
+                        <Grid Padding="8,6" RowSpacing="4" ColumnSpacing="6">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition/>
-                                <ColumnDefinition/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Text="Style"
-                                       Style="{StaticResource SubtitleTextBlockStyle}" Margin="0,0,0,2"/>
+                                       Style="{StaticResource SubtitleTextBlockStyle}" Margin="0,0,0,4"/>
                             <RadioButton x:Name="StyleSolid" Grid.Row="1" Grid.Column="0" Content="Solid" Tag="Solid"
-                                         GroupName="EdgeStyle" Checked="StyleRadio_Checked" FontSize="12"/>
+                                         GroupName="EdgeStyle" Checked="StyleRadio_Checked" FontSize="12" MinHeight="24"/>
                             <RadioButton x:Name="StyleBorder" Grid.Row="1" Grid.Column="1" Content="Border" Tag="Border"
-                                         GroupName="EdgeStyle" Checked="StyleRadio_Checked" FontSize="12"/>
+                                         GroupName="EdgeStyle" Checked="StyleRadio_Checked" FontSize="12" MinHeight="24"/>
                             <RadioButton x:Name="StyleGlow" Grid.Row="2" Grid.Column="0" Content="Glow" Tag="Glow"
-                                         GroupName="EdgeStyle" IsChecked="True" Checked="StyleRadio_Checked" FontSize="12"/>
+                                         GroupName="EdgeStyle" IsChecked="True" Checked="StyleRadio_Checked" FontSize="12" MinHeight="24"/>
                             <RadioButton x:Name="StyleAmbient" Grid.Row="2" Grid.Column="1" Content="Ambient" Tag="Ambient"
-                                         GroupName="EdgeStyle" Checked="StyleRadio_Checked" FontSize="12"/>
+                                         GroupName="EdgeStyle" Checked="StyleRadio_Checked" FontSize="12" MinHeight="24"/>
                         </Grid>
                     </Border>
 
