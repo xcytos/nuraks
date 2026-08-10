@@ -19,4 +19,8 @@
     <ProjectReference Include="..\NurAks.Common\NurAks.Common.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Shaders\*.cso" />
+  </ItemGroup>
+
 </Project>

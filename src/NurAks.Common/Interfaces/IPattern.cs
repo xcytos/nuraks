@@ -1,14 +1,24 @@
 namespace NurAks.Common.Interfaces;
 
 /// <summary>
-/// A procedural edge-lighting pattern. Provides an HLSL shader source
-/// and per-frame uniform values. The rendering backend is responsible
-/// for compiling the shader and drawing the output.
+/// A procedural edge-lighting pattern. Provides optional HLSL shader source
+/// and pre-compiled bytecode. When compiled bytecode is available, the
+/// renderer uses PixelShaderEffect; otherwise, it falls back to gradient rendering.
 /// </summary>
 public interface IPattern
 {
     string Name { get; }
+
+    /// <summary>HLSL source text (for reference/documentation).</summary>
     string ShaderSource { get; }
+
+    /// <summary>
+    /// Embedded-resource name of the pre-compiled .cso file, or null if no compiled shader exists.
+    /// Example: "NurAks.Core.Shaders.emission.cso"
+    /// </summary>
+    string? CompiledShaderResource { get; }
+
+    /// <summary>Per-frame uniform values passed into the shader or gradient renderer.</summary>
     IReadOnlyDictionary<string, float> GetUniforms(PatternContext ctx);
 }
 
