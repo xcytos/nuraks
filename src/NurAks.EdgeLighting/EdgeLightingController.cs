@@ -54,6 +54,10 @@ public class EdgeLightingController : IDisposable
         state.GradientId = edge.GradientId;
         state.Thickness = edge.Thickness;
         state.Opacity = edge.Opacity;
+        state.Falloff = edge.Falloff;
+        state.Softness = edge.Softness;
+        state.BlurRadius = edge.BlurRadius;
+        state.BlendMode = edge.BlendMode;
         state.Animation = edge.Animation;
         state.AnimationSpeed = edge.AnimationSpeed;
         state.AnimationIntensity = edge.AnimationIntensity;

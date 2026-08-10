@@ -164,9 +164,24 @@ public sealed partial class EdgeLightingPage : Page
         EdgeEnabledToggle.IsOn = first.IsEnabled;
         ThicknessSlider.Value = first.Thickness;
         OpacitySlider.Value = first.Opacity;
+        FalloffSlider.Value = first.Falloff;
+        SoftnessSlider.Value = first.Softness;
+        BlurRadiusSlider.Value = first.BlurRadius;
 
         ThicknessText.Text = $"{first.Thickness}px";
         OpacityText.Text = $"{first.Opacity}%";
+        FalloffText.Text = first.Falloff.ToString();
+        SoftnessText.Text = first.Softness.ToString();
+        BlurRadiusText.Text = first.BlurRadius.ToString();
+
+        BlendModeComboBox.SelectedIndex = first.BlendMode switch
+        {
+            BlendMode.Multiply => 1,
+            BlendMode.Screen => 2,
+            BlendMode.Overlay => 3,
+            BlendMode.Add => 4,
+            _ => 0
+        };
 
         StyleRadioButtons.SelectedIndex = first.Style switch
         {
@@ -277,6 +292,55 @@ public sealed partial class EdgeLightingPage : Page
             };
             foreach (var edge in _currentEdges)
                 edge.Animation = animation;
+            ViewModel.ApplyConfig();
+        }
+    }
+
+    private void FalloffSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_loading || _currentEdges.Count == 0) return;
+        int value = (int)e.NewValue;
+        foreach (var edge in _currentEdges)
+            edge.Falloff = value;
+        FalloffText.Text = value.ToString();
+        ViewModel.ApplyConfig();
+    }
+
+    private void SoftnessSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_loading || _currentEdges.Count == 0) return;
+        int value = (int)e.NewValue;
+        foreach (var edge in _currentEdges)
+            edge.Softness = value;
+        SoftnessText.Text = value.ToString();
+        ViewModel.ApplyConfig();
+    }
+
+    private void BlurRadiusSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_loading || _currentEdges.Count == 0) return;
+        int value = (int)e.NewValue;
+        foreach (var edge in _currentEdges)
+            edge.BlurRadius = value;
+        BlurRadiusText.Text = value.ToString();
+        ViewModel.ApplyConfig();
+    }
+
+    private void BlendModeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || _currentEdges.Count == 0) return;
+        if (BlendModeComboBox.SelectedItem is ComboBoxItem item)
+        {
+            var mode = item.Tag?.ToString() switch
+            {
+                "Multiply" => BlendMode.Multiply,
+                "Screen" => BlendMode.Screen,
+                "Overlay" => BlendMode.Overlay,
+                "Add" => BlendMode.Add,
+                _ => BlendMode.Normal
+            };
+            foreach (var edge in _currentEdges)
+                edge.BlendMode = mode;
             ViewModel.ApplyConfig();
         }
     }

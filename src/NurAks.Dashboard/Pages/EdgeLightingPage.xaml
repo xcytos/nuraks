@@ -24,95 +24,124 @@
 
         <Grid Grid.Row="1" ColumnSpacing="16">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="240"/>
+                <ColumnDefinition Width="160"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
             <ListView Grid.Column="0" x:Name="EdgeListView" SelectionChanged="EdgeListView_SelectionChanged">
                 <ListViewItem Tag="All" Content="All Edges"/>
-                <ListViewItem Tag="TopBottom" Content="Top &amp; Bottom"/>
-                <ListViewItem Tag="LeftRight" Content="Left &amp; Right"/>
+                <ListViewItem Tag="TopBottom" Content="Top + Bottom"/>
+                <ListViewItem Tag="LeftRight" Content="Left + Right"/>
                 <ListViewItem Tag="Top" Content="Top Edge"/>
                 <ListViewItem Tag="Bottom" Content="Bottom Edge"/>
                 <ListViewItem Tag="Left" Content="Left Edge"/>
                 <ListViewItem Tag="Right" Content="Right Edge"/>
             </ListView>
 
-            <Grid Grid.Column="1" RowSpacing="16" ColumnSpacing="16">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="*"/>
-                    <RowDefinition Height="*"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
+            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+                <Grid Padding="0,0,4,0" RowSpacing="16" ColumnSpacing="16">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
 
-                <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource CardStyle}">
-                    <StackPanel Padding="16" Spacing="12">
-                        <TextBlock x:Name="EdgeTitle" Text="Right Edge" Style="{StaticResource SubtitleTextBlockStyle}"/>
-                        <ToggleSwitch x:Name="EdgeEnabledToggle" Header="Enabled" Toggled="EdgeEnabledToggle_Toggled"/>
-                    </StackPanel>
-                </Border>
-
-                <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource CardStyle}">
-                    <StackPanel Padding="16" Spacing="12">
-                        <TextBlock Text="Color" Style="{StaticResource SubtitleTextBlockStyle}"/>
-                        <ToggleSwitch x:Name="HcrToggle" Header="Use hardware theme (HCR)"
-                                      Toggled="HcrToggle_Toggled"/>
-                        <TextBlock x:Name="HcrStatusText" Text="HCR not connected - fallback to manual" Opacity="0.7" TextWrapping="Wrap"/>
-                        <ComboBox x:Name="GradientComboBox" Header="Gradient" SelectionChanged="GradientComboBox_SelectionChanged"/>
-                        <Button x:Name="PickColorButton" Content="Pick Solid Color" Tag="Right" Click="PickColor_Click"/>
-                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                            <Border x:Name="ColorSwatch" Width="20" Height="20" CornerRadius="4"
-                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"/>
-                            <TextBlock x:Name="ColorHexText" Text="#FFFFFF" Opacity="0.7"/>
+                    <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource CardStyle}">
+                        <StackPanel Padding="16" Spacing="12">
+                            <TextBlock x:Name="EdgeTitle" Text="Right Edge" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                            <ToggleSwitch x:Name="EdgeEnabledToggle" Header="Enabled" Toggled="EdgeEnabledToggle_Toggled"/>
                         </StackPanel>
-                    </StackPanel>
-                </Border>
+                    </Border>
 
-                <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource CardStyle}">
-                    <StackPanel Padding="16" Spacing="12">
-                        <TextBlock Text="Style" Style="{StaticResource SubtitleTextBlockStyle}"/>
-                        <RadioButtons x:Name="StyleRadioButtons" SelectionChanged="StyleRadioButtons_SelectionChanged">
-                            <RadioButton Content="Solid" Tag="Solid"/>
-                            <RadioButton Content="Border" Tag="Border"/>
-                            <RadioButton Content="Glow" Tag="Glow" IsChecked="True"/>
-                            <RadioButton Content="Ambient" Tag="Ambient"/>
-                        </RadioButtons>
-                    </StackPanel>
-                </Border>
+                    <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource CardStyle}">
+                        <StackPanel Padding="16" Spacing="12">
+                            <TextBlock Text="Color" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                            <ToggleSwitch x:Name="HcrToggle" Header="Use hardware theme (HCR)"
+                                          Toggled="HcrToggle_Toggled"/>
+                            <TextBlock x:Name="HcrStatusText" Text="HCR not connected - fallback to manual" Opacity="0.7" TextWrapping="Wrap"/>
+                            <ComboBox x:Name="GradientComboBox" Header="Gradient" SelectionChanged="GradientComboBox_SelectionChanged"/>
+                            <Button x:Name="PickColorButton" Content="Pick Solid Color" Tag="Right" Click="PickColor_Click"/>
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <Border x:Name="ColorSwatch" Width="20" Height="20" CornerRadius="4"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"/>
+                                <TextBlock x:Name="ColorHexText" Text="#FFFFFF" Opacity="0.7"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
 
-                <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource CardStyle}">
-                    <StackPanel Padding="16" Spacing="12">
-                        <TextBlock Text="Thickness" Style="{StaticResource SubtitleTextBlockStyle}"/>
-                        <Slider x:Name="ThicknessSlider" Minimum="1" Maximum="100" Value="5"
-                                ValueChanged="ThicknessSlider_ValueChanged"/>
-                        <TextBlock x:Name="ThicknessText" Text="5px" Opacity="0.7"/>
-                    </StackPanel>
-                </Border>
+                    <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource CardStyle}">
+                        <StackPanel Padding="16" Spacing="12">
+                            <TextBlock Text="Style" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                            <RadioButtons x:Name="StyleRadioButtons" SelectionChanged="StyleRadioButtons_SelectionChanged">
+                                <RadioButton Content="Solid" Tag="Solid"/>
+                                <RadioButton Content="Border" Tag="Border"/>
+                                <RadioButton Content="Glow" Tag="Glow" IsChecked="True"/>
+                                <RadioButton Content="Ambient" Tag="Ambient"/>
+                            </RadioButtons>
+                        </StackPanel>
+                    </Border>
 
-                <Border Grid.Row="2" Grid.Column="0" Style="{StaticResource CardStyle}">
-                    <StackPanel Padding="16" Spacing="12">
-                        <TextBlock Text="Opacity" Style="{StaticResource SubtitleTextBlockStyle}"/>
-                        <Slider x:Name="OpacitySlider" Minimum="0" Maximum="100" Value="100"
-                                ValueChanged="OpacitySlider_ValueChanged"/>
-                        <TextBlock x:Name="OpacityText" Text="100%" Opacity="0.7"/>
-                    </StackPanel>
-                </Border>
+                    <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource CardStyle}">
+                        <StackPanel Padding="16" Spacing="12">
+                            <TextBlock Text="Animation" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                            <RadioButtons x:Name="AnimationRadioButtons" SelectionChanged="AnimationRadioButtons_SelectionChanged">
+                                <RadioButton Content="Static" Tag="Static" IsChecked="True"/>
+                                <RadioButton Content="Breathing" Tag="Breathing"/>
+                                <RadioButton Content="Rainbow" Tag="Rainbow"/>
+                            </RadioButtons>
+                        </StackPanel>
+                    </Border>
 
-                <Border Grid.Row="2" Grid.Column="1" Style="{StaticResource CardStyle}">
-                    <StackPanel Padding="16" Spacing="12">
-                        <TextBlock Text="Animation" Style="{StaticResource SubtitleTextBlockStyle}"/>
-                        <RadioButtons x:Name="AnimationRadioButtons" SelectionChanged="AnimationRadioButtons_SelectionChanged">
-                            <RadioButton Content="Static" Tag="Static" IsChecked="True"/>
-                            <RadioButton Content="Breathing" Tag="Breathing"/>
-                            <RadioButton Content="Rainbow" Tag="Rainbow"/>
-                        </RadioButtons>
-                    </StackPanel>
-                </Border>
-            </Grid>
+                    <Border Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Style="{StaticResource CardStyle}">
+                        <StackPanel Padding="16" Spacing="10">
+                            <TextBlock Text="Sliders" Style="{StaticResource SubtitleTextBlockStyle}"/>
+
+                            <TextBlock Text="Thickness" Opacity="0.7"/>
+                            <Slider x:Name="ThicknessSlider" Minimum="1" Maximum="100" Value="5"
+                                    ValueChanged="ThicknessSlider_ValueChanged"/>
+                            <TextBlock x:Name="ThicknessText" Text="5px" Opacity="0.5" HorizontalAlignment="Right"/>
+
+                            <TextBlock Text="Opacity" Opacity="0.7"/>
+                            <Slider x:Name="OpacitySlider" Minimum="0" Maximum="100" Value="100"
+                                    ValueChanged="OpacitySlider_ValueChanged"/>
+                            <TextBlock x:Name="OpacityText" Text="100%" Opacity="0.5" HorizontalAlignment="Right"/>
+
+                            <TextBlock Text="Falloff" Opacity="0.7"/>
+                            <Slider x:Name="FalloffSlider" Minimum="0" Maximum="100" Value="0"
+                                    ValueChanged="FalloffSlider_ValueChanged"/>
+                            <TextBlock x:Name="FalloffText" Text="0" Opacity="0.5" HorizontalAlignment="Right"/>
+
+                            <TextBlock Text="Softness" Opacity="0.7"/>
+                            <Slider x:Name="SoftnessSlider" Minimum="0" Maximum="100" Value="0"
+                                    ValueChanged="SoftnessSlider_ValueChanged"/>
+                            <TextBlock x:Name="SoftnessText" Text="0" Opacity="0.5" HorizontalAlignment="Right"/>
+
+                            <TextBlock Text="Blur Radius" Opacity="0.7"/>
+                            <Slider x:Name="BlurRadiusSlider" Minimum="0" Maximum="100" Value="0"
+                                    ValueChanged="BlurRadiusSlider_ValueChanged"/>
+                            <TextBlock x:Name="BlurRadiusText" Text="0" Opacity="0.5" HorizontalAlignment="Right"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Row="3" Grid.Column="0" Style="{StaticResource CardStyle}">
+                        <StackPanel Padding="16" Spacing="12">
+                            <TextBlock Text="Blend Mode" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                            <ComboBox x:Name="BlendModeComboBox" Header="Blend" SelectionChanged="BlendModeComboBox_SelectionChanged">
+                                <ComboBoxItem Content="Normal" Tag="Normal"/>
+                                <ComboBoxItem Content="Multiply" Tag="Multiply"/>
+                                <ComboBoxItem Content="Screen" Tag="Screen"/>
+                                <ComboBoxItem Content="Overlay" Tag="Overlay"/>
+                                <ComboBoxItem Content="Add" Tag="Add"/>
+                            </ComboBox>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </ScrollViewer>
         </Grid>
     </Grid>
 </Page>

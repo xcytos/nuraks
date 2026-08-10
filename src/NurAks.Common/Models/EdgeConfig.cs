@@ -34,6 +34,18 @@ public class EdgeConfig
     /// <summary>Corner treatment style.</summary>
     public CornerStyle Corner { get; set; } = CornerStyle.Sharp;
 
+    /// <summary>Distance the edge color fades from the screen edge (0-100, 0 = sharp).</summary>
+    public int Falloff { get; set; } = 0;
+
+    /// <summary>Softness of the falloff gradient and edge boundary (0-100).</summary>
+    public int Softness { get; set; } = 0;
+
+    /// <summary>Gaussian blur radius in pixels (0-100).</summary>
+    public int BlurRadius { get; set; } = 0;
+
+    /// <summary>Compositing blend mode for this edge.</summary>
+    public Enums.BlendMode BlendMode { get; set; } = Enums.BlendMode.Normal;
+
     /// <summary>Animation type for this edge.</summary>
     public AnimationType Animation { get; set; } = AnimationType.Static;
 

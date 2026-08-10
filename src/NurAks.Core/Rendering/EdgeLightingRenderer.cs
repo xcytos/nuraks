@@ -74,29 +74,33 @@ public class EdgeLightingRenderer : IDisposable
     {
         var style = config.Style;
         var thickness = config.Thickness;
+        var falloff = config.Falloff;
+        var softness = config.Softness;
+        var blurRadius = config.BlurRadius;
+        var blendMode = config.BlendMode;
 
         if (gradient != null && gradient.Stops.Count > 0)
         {
-            _edgeRenderer.DrawGradientEdge(ds, rect, position, gradient, style, thickness, opacity);
+            _edgeRenderer.DrawGradientEdge(ds, rect, position, gradient, style, thickness, opacity, falloff, softness, blurRadius, blendMode);
             return;
         }
 
         switch (style)
         {
             case EdgeStyle.Solid:
-                _edgeRenderer.DrawSolid(ds, rect, color, opacity, thickness);
+                _edgeRenderer.DrawSolid(ds, rect, position, color, opacity, thickness, falloff, softness, blurRadius, blendMode);
                 break;
 
             case EdgeStyle.Border:
-                _edgeRenderer.DrawBorder(ds, rect, color, opacity, thickness);
+                _edgeRenderer.DrawBorder(ds, rect, position, color, opacity, thickness, falloff, softness, blurRadius, blendMode);
                 break;
 
             case EdgeStyle.Glow:
-                _edgeRenderer.DrawGlow(ds, rect, color, opacity, thickness, 10f);
+                _edgeRenderer.DrawGlow(ds, rect, position, color, opacity, thickness, blurRadius, falloff, softness, blendMode);
                 break;
 
             case EdgeStyle.Ambient:
-                _edgeRenderer.DrawAmbient(ds, rect, color, opacity, thickness);
+                _edgeRenderer.DrawAmbient(ds, rect, position, color, opacity, thickness, falloff, softness, blurRadius, blendMode);
                 break;
         }
     }
@@ -155,6 +159,10 @@ public class EdgeConfigState
     public string GradientId { get; set; } = string.Empty;
     public int Thickness { get; set; } = 5;
     public int Opacity { get; set; } = 100;
+    public int Falloff { get; set; } = 0;
+    public int Softness { get; set; } = 0;
+    public int BlurRadius { get; set; } = 0;
+    public BlendMode BlendMode { get; set; } = BlendMode.Normal;
     public AnimationType Animation { get; set; } = AnimationType.Static;
     public float AnimationSpeed { get; set; } = 1.0f;
     public int AnimationIntensity { get; set; } = 50;
