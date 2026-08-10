@@ -44,11 +44,18 @@ public static class PatternRenderer
         {
             clds.Clear(Color.FromArgb(0, 0, 0, 0));
 
-            // Try HLSL path first — load compiled shader for this pattern
             var shader = TryGetCompiledShader(pattern);
             if (shader != null)
             {
-                RenderHlsl(clds, shader, pattern, ctx, totalExtent, horizontal, edgeLength);
+                shader.Properties["color"] = new Vector4(ctx.R / 255f, ctx.G / 255f, ctx.B / 255f, 1f);
+                foreach (var kv in pattern.GetUniforms(ctx))
+                    shader.Properties[kv.Key] = kv.Value;
+                shader.Properties["opacity"] = ctx.Opacity;
+                shader.Properties["uvScale"] = new Vector2(1f / w, 1f / h);
+
+                // Fill rect to establish bounds, then draw effect over it
+                clds.FillRectangle(0, 0, w, h, Windows.UI.Color.FromArgb(0, 255, 255, 255));
+                clds.DrawImage(shader);
             }
             else
             {
@@ -95,25 +102,6 @@ public static class PatternRenderer
         }
 
         ds.FillRectangle(0, 0, w, h, brush);
-    }
-
-    private static void RenderHlsl(
-        CanvasDrawingSession ds,
-        PixelShaderEffect effect,
-        IPattern pattern,
-        PatternContext ctx,
-        float totalExtent,
-        bool horizontal,
-        float edgeLength)
-    {
-        using var uvSource = CreateUVEncodedSource(ds, horizontal, edgeLength, totalExtent);
-
-        effect.Properties["color"] = new Vector4(ctx.R / 255f, ctx.G / 255f, ctx.B / 255f, 1f);
-        foreach (var kv in pattern.GetUniforms(ctx))
-            effect.Properties[kv.Key] = kv.Value;
-        effect.Properties["opacity"] = ctx.Opacity;
-        effect.Source1 = uvSource;
-        ds.DrawImage(effect);
     }
 
     private static PixelShaderEffect? TryGetCompiledShader(IPattern pattern)
