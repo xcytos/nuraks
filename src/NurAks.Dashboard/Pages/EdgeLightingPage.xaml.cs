@@ -367,15 +367,72 @@ public sealed partial class EdgeLightingPage : Page
         }
         PatternComboBox.SelectedIndex = idx;
         _loading = false;
+
+        _previousPatternId = activeId;
+        LoadPatternPreset(activeId);
     }
+
+    private string _previousPatternId = "";
 
     private void PatternComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_loading) return;
+        if (_loading || _currentEdges.Count == 0) return;
         if (PatternComboBox.SelectedItem is ComboBoxItem item)
         {
-            ViewModel.SetActivePattern(item.Tag?.ToString());
+            string newId = item.Tag?.ToString() ?? "";
+            if (_previousPatternId != "" && _previousPatternId != newId)
+                SavePatternPreset(_previousPatternId);
+
+            ViewModel.SetActivePattern(newId);
+            LoadPatternPreset(newId);
+            _previousPatternId = newId;
         }
+    }
+
+    private void SavePatternPreset(string patternId)
+    {
+        var presets = ViewModel.Config.EdgeLighting.PatternPresets;
+        if (!presets.ContainsKey(patternId))
+            presets[patternId] = new PatternPreset();
+
+        var p = presets[patternId];
+        p.Thickness = (int)ThicknessSlider.Value;
+        p.Opacity = (int)OpacitySlider.Value;
+        p.Falloff = (int)FalloffSlider.Value;
+        p.Softness = (int)SoftnessSlider.Value;
+        p.BlurRadius = (int)BlurRadiusSlider.Value;
+    }
+
+    private void LoadPatternPreset(string patternId)
+    {
+        _loading = true;
+
+        var presets = ViewModel.Config.EdgeLighting.PatternPresets;
+        if (patternId != "" && presets.TryGetValue(patternId, out var p))
+        {
+            ThicknessSlider.Value = p.Thickness;
+            OpacitySlider.Value = p.Opacity;
+            FalloffSlider.Value = p.Falloff;
+            SoftnessSlider.Value = p.Softness;
+            BlurRadiusSlider.Value = p.BlurRadius;
+            ThicknessText.Text = p.Thickness.ToString();
+            OpacityText.Text = p.Opacity.ToString();
+            FalloffText.Text = p.Falloff.ToString();
+            SoftnessText.Text = p.Softness.ToString();
+            BlurRadiusText.Text = p.BlurRadius.ToString();
+
+            foreach (var edge in _currentEdges)
+            {
+                edge.Thickness = p.Thickness;
+                edge.Opacity = p.Opacity;
+                edge.Falloff = p.Falloff;
+                edge.Softness = p.Softness;
+                edge.BlurRadius = p.BlurRadius;
+            }
+            ViewModel.ApplyConfig();
+        }
+
+        _loading = false;
     }
 
     private void UpdateColorUi()

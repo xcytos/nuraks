@@ -59,6 +59,9 @@ public class EdgeLightingConfig
     /// <summary>Library of reusable gradients.</summary>
     public List<GradientConfig> Gradients { get; set; } = CreateDefaultGradients();
 
+    /// <summary>Per-pattern stored slider values (Thickness, Opacity, Falloff, Softness, BlurRadius). Keyed by pattern ID.</summary>
+    public Dictionary<string, PatternPreset> PatternPresets { get; set; } = new();
+
     /// <summary>Build the default gradient library shown on first run.</summary>
     public static List<GradientConfig> CreateDefaultGradients()
     {

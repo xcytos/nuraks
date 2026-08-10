@@ -103,13 +103,46 @@ public class EdgeLightingRenderer : IDisposable
                 Time = _totalTime
             };
 
-            using var patternOutput = PatternRenderer.Render(ds, ActivePattern, rect, position, ctx);
-            var (pw, ph) = PatternRenderer.GetPatternSize(rect, position, ctx.TotalExtent);
-
-            EdgeRenderer.DrawStyled(ds, rect, position, blurRadius, softness, falloff, blendMode, (d, r, p) =>
+            string? rsrc = ActivePattern.CompiledShaderResource;
+            if (!string.IsNullOrEmpty(rsrc))
             {
-                d.DrawImage(patternOutput, rect.X, rect.Y);
-            });
+                // Draw HLSL effect directly onto main canvas at edge position
+                var asm = typeof(PatternRenderer).Assembly;
+                using var stream = asm.GetManifestResourceStream(rsrc);
+                if (stream != null)
+                {
+                    var bytes = new byte[stream.Length];
+                    stream.Read(bytes, 0, bytes.Length);
+                    var effect = new Microsoft.Graphics.Canvas.Effects.PixelShaderEffect(bytes);
+
+                    float totalExtent = ctx.TotalExtent;
+                    bool horizontal = position is Common.Enums.EdgePosition.Top or Common.Enums.EdgePosition.Bottom;
+                    float el = horizontal ? rect.Width : rect.Height;
+                    float pw = horizontal ? el : totalExtent;
+                    float ph = horizontal ? totalExtent : el;
+
+                    effect.Properties["color"] = new System.Numerics.Vector4(ctx.R / 255f, ctx.G / 255f, ctx.B / 255f, 1f);
+                    foreach (var kv in ActivePattern.GetUniforms(ctx))
+                        effect.Properties[kv.Key] = kv.Value;
+                    effect.Properties["opacity"] = ctx.Opacity;
+                    effect.Properties["uvScale"] = new System.Numerics.Vector2(1f / pw, 1f / ph);
+
+                    EdgeRenderer.DrawStyled(ds, rect, position, blurRadius, softness, falloff, blendMode, (d, r, p) =>
+                    {
+                        using var layer = d.CreateLayer(1f, new Windows.Foundation.Rect(r.X, r.Y, pw, ph));
+                        d.DrawImage(effect, new System.Numerics.Vector2(r.X, r.Y));
+                    });
+                }
+            }
+            else
+            {
+                // Gradient fallback via PatternRenderer
+                using var patternOutput = PatternRenderer.Render(ds, ActivePattern, rect, position, ctx);
+                EdgeRenderer.DrawStyled(ds, rect, position, blurRadius, softness, falloff, blendMode, (d, r, p) =>
+                {
+                    d.DrawImage(patternOutput, r.X, r.Y);
+                });
+            }
             return;
         }
 
