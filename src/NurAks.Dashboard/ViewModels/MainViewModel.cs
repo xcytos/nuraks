@@ -245,17 +245,22 @@ public partial class MainViewModel : ViewModelBase
             ApplyPresetToEdges(preset);
             ApplyConfig();
         }
+        else if (Config.EdgeLighting.PatternPresets.TryGetValue("manual", out var manPreset))
+        {
+            ApplyPresetToEdges(manPreset);
+            ApplyConfig();
+        }
     }
 
-    /// <summary>Persist current edge values to the active pattern's preset.</summary>
+    /// <summary>Persist current edge values to the active pattern's preset (or "manual" key).</summary>
     public void SaveActivePatternPreset()
     {
-        if (string.IsNullOrEmpty(ActivePatternId)) return;
+        string key = string.IsNullOrEmpty(ActivePatternId) ? "manual" : ActivePatternId;
         var presets = Config.EdgeLighting.PatternPresets;
-        if (!presets.ContainsKey(ActivePatternId))
-            presets[ActivePatternId] = new PatternPreset();
+        if (!presets.ContainsKey(key))
+            presets[key] = new PatternPreset();
 
-        var p = presets[ActivePatternId];
+        var p = presets[key];
         var first = Config.EdgeLighting.Top;
         p.Thickness = first.Thickness;
         p.Opacity = first.Opacity;
