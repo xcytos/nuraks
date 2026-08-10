@@ -14,17 +14,21 @@ public class EdgeLightingRenderer : IDisposable
 {
     private readonly EdgeRenderer _edgeRenderer;
     private readonly AnimationEngine _animationEngine;
+    private readonly PatternRegistry _patternRegistry;
     private float _totalTime;
     private bool _disposed;
 
     /// <summary>Optional procedural pattern; when set, replaces the traditional style switch.</summary>
     public IPattern? ActivePattern { get; set; }
 
+    public PatternRegistry PatternRegistry => _patternRegistry;
+
     public EdgeLightingRenderer()
     {
         _edgeRenderer = new EdgeRenderer();
         _animationEngine = new AnimationEngine();
-        ActivePattern = new EdgeEmissionPattern();
+        _patternRegistry = PatternRegistry.CreateDefaults();
+        ActivePattern = _patternRegistry.Get("particle-wave");
     }
 
     /// <summary>Render all enabled edges.</summary>
