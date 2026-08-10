@@ -44,7 +44,6 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -52,7 +51,7 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <Border Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="3" Style="{StaticResource CardStyle}">
+                    <Border Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Style="{StaticResource CardStyle}">
                         <Grid Padding="8,6" ColumnSpacing="10">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -158,7 +157,7 @@
                         </Grid>
                     </Border>
 
-                    <Border Grid.Row="3" Grid.Column="0" Style="{StaticResource CardStyle}">
+                    <Border Grid.Row="0" Grid.Column="2" Style="{StaticResource CardStyle}">
                         <StackPanel Padding="8,6" Spacing="4">
                             <TextBlock Text="Blend" Style="{StaticResource SubtitleTextBlockStyle}"/>
                             <ComboBox x:Name="BlendModeComboBox" Header="Blend" SelectionChanged="BlendModeComboBox_SelectionChanged" FontSize="12">
