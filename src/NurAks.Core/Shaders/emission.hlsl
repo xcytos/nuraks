@@ -1,15 +1,8 @@
 float4 color;
-float intensity;
-float falloff;
-float opacity;
-float time;
 
 float4 main(float4 input : COLOR0) : SV_TARGET
 {
     float v = input.g;
-    float edgeFade = saturate(1.0 - v);
-    float exponent = 2.0 + falloff * 4.0;
-    float glow = pow(edgeFade, exponent);
-    float pulse = 1.0 + sin(time * 1.5 + input.r * 6.283) * 0.15;
-    return float4(color.rgb * glow * intensity * pulse, glow * opacity * saturate(pulse));
+    float glow = pow(saturate(1.0 - v), 2.5);
+    return float4(color.rgb * glow, glow);
 }
