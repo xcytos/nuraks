@@ -32,9 +32,9 @@ public sealed partial class EdgeLightingPage : Page
         _loading = false;
         UpdateGlobalStatus();
         PopulateGradients();
-        PopulatePatterns();
         EdgeListView.SelectedIndex = 0;
         LoadSelection("All");
+        PopulatePatterns();
         UpdateHcrUi();
     }
 
@@ -164,17 +164,22 @@ public sealed partial class EdgeLightingPage : Page
         };
 
         EdgeEnabledToggle.IsOn = first.IsEnabled;
-        ThicknessSlider.Value = first.Thickness;
-        OpacitySlider.Value = first.Opacity;
-        FalloffSlider.Value = first.Falloff;
-        SoftnessSlider.Value = first.Softness;
-        BlurRadiusSlider.Value = first.BlurRadius;
 
-        ThicknessText.Text = first.Thickness.ToString();
-        OpacityText.Text = first.Opacity.ToString();
-        FalloffText.Text = first.Falloff.ToString();
-        SoftnessText.Text = first.Softness.ToString();
-        BlurRadiusText.Text = first.BlurRadius.ToString();
+        // When a pattern is active, sliders reflect pattern preset, not edge config
+        if (string.IsNullOrEmpty(ViewModel.ActivePatternId))
+        {
+            ThicknessSlider.Value = first.Thickness;
+            OpacitySlider.Value = first.Opacity;
+            FalloffSlider.Value = first.Falloff;
+            SoftnessSlider.Value = first.Softness;
+            BlurRadiusSlider.Value = first.BlurRadius;
+
+            ThicknessText.Text = first.Thickness.ToString();
+            OpacityText.Text = first.Opacity.ToString();
+            FalloffText.Text = first.Falloff.ToString();
+            SoftnessText.Text = first.Softness.ToString();
+            BlurRadiusText.Text = first.BlurRadius.ToString();
+        }
 
         BlendModeComboBox.SelectedIndex = first.BlendMode switch
         {
@@ -267,6 +272,7 @@ public sealed partial class EdgeLightingPage : Page
         foreach (var edge in _currentEdges)
             edge.Thickness = value;
         ThicknessText.Text = value.ToString();
+        SavePresetIfActive();
         ViewModel.ApplyConfig();
     }
 
@@ -277,6 +283,7 @@ public sealed partial class EdgeLightingPage : Page
         foreach (var edge in _currentEdges)
             edge.Opacity = value;
         OpacityText.Text = value.ToString();
+        SavePresetIfActive();
         ViewModel.ApplyConfig();
     }
 
@@ -305,6 +312,7 @@ public sealed partial class EdgeLightingPage : Page
         foreach (var edge in _currentEdges)
             edge.Falloff = value;
         FalloffText.Text = value.ToString();
+        SavePresetIfActive();
         ViewModel.ApplyConfig();
     }
 
@@ -315,6 +323,7 @@ public sealed partial class EdgeLightingPage : Page
         foreach (var edge in _currentEdges)
             edge.Softness = value;
         SoftnessText.Text = value.ToString();
+        SavePresetIfActive();
         ViewModel.ApplyConfig();
     }
 
@@ -325,6 +334,7 @@ public sealed partial class EdgeLightingPage : Page
         foreach (var edge in _currentEdges)
             edge.BlurRadius = value;
         BlurRadiusText.Text = value.ToString();
+        SavePresetIfActive();
         ViewModel.ApplyConfig();
     }
 
@@ -369,7 +379,7 @@ public sealed partial class EdgeLightingPage : Page
         _loading = false;
 
         _previousPatternId = activeId;
-        LoadPatternPreset(activeId);
+        LoadPatternPreset(activeId, applyToEdges: true);
     }
 
     private string _previousPatternId = "";
@@ -384,7 +394,7 @@ public sealed partial class EdgeLightingPage : Page
                 SavePatternPreset(_previousPatternId);
 
             ViewModel.SetActivePattern(newId);
-            LoadPatternPreset(newId);
+            LoadPatternPreset(newId, applyToEdges: true);
             _previousPatternId = newId;
         }
     }
@@ -403,24 +413,37 @@ public sealed partial class EdgeLightingPage : Page
         p.BlurRadius = (int)BlurRadiusSlider.Value;
     }
 
-    private void LoadPatternPreset(string patternId)
+    private void LoadPatternPreset(string patternId, bool applyToEdges = false)
     {
-        _loading = true;
+        if (string.IsNullOrEmpty(patternId)) return;
 
         var presets = ViewModel.Config.EdgeLighting.PatternPresets;
-        if (patternId != "" && presets.TryGetValue(patternId, out var p))
+        PatternPreset p;
+        if (!presets.TryGetValue(patternId, out var existing))
         {
-            ThicknessSlider.Value = p.Thickness;
-            OpacitySlider.Value = p.Opacity;
-            FalloffSlider.Value = p.Falloff;
-            SoftnessSlider.Value = p.Softness;
-            BlurRadiusSlider.Value = p.BlurRadius;
-            ThicknessText.Text = p.Thickness.ToString();
-            OpacityText.Text = p.Opacity.ToString();
-            FalloffText.Text = p.Falloff.ToString();
-            SoftnessText.Text = p.Softness.ToString();
-            BlurRadiusText.Text = p.BlurRadius.ToString();
+            p = new PatternPreset { Falloff = 40 };
+            presets[patternId] = p;
+        }
+        else
+        {
+            p = existing;
+        }
 
+        _loading = true;
+        ThicknessSlider.Value = p.Thickness;
+        OpacitySlider.Value = p.Opacity;
+        FalloffSlider.Value = p.Falloff;
+        SoftnessSlider.Value = p.Softness;
+        BlurRadiusSlider.Value = p.BlurRadius;
+        ThicknessText.Text = p.Thickness.ToString();
+        OpacityText.Text = p.Opacity.ToString();
+        FalloffText.Text = p.Falloff.ToString();
+        SoftnessText.Text = p.Softness.ToString();
+        BlurRadiusText.Text = p.BlurRadius.ToString();
+        _loading = false;
+
+        if (applyToEdges && _currentEdges.Count > 0)
+        {
             foreach (var edge in _currentEdges)
             {
                 edge.Thickness = p.Thickness;
@@ -431,8 +454,12 @@ public sealed partial class EdgeLightingPage : Page
             }
             ViewModel.ApplyConfig();
         }
+    }
 
-        _loading = false;
+    private void SavePresetIfActive()
+    {
+        if (!string.IsNullOrEmpty(ViewModel.ActivePatternId))
+            SavePatternPreset(ViewModel.ActivePatternId);
     }
 
     private void UpdateColorUi()
