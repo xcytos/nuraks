@@ -13,11 +13,20 @@ float2 uvScale;
 
 float hash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
 
+float noise(float2 p)
+{
+    float2 i = floor(p);
+    float2 f = frac(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return lerp(lerp(hash(i), hash(i+float2(1,0)), f.x),
+                lerp(hash(i+float2(0,1)), hash(i+float2(1,1)), f.x), f.y);
+}
+
 float waveField(float u, float t)
 {
-    float n = hash(float2(floor(u * 10.0), floor(t * 3.0)));
+    float n = noise(float2(u * density, t * 0.3));
     float w = sin(u * frequency * 6.283 + t * speed + n * randomness) * amplitude;
-    w += sin(u * frequency * 12.566 + t * speed * 1.7 + n * 2.0) * amplitude * 0.35 * randomness;
+    w += sin(u * frequency * 12.566 + t * speed + n * 2.0) * amplitude * 0.35;
     return w;
 }
 
@@ -25,11 +34,13 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET
 {
     float u = pos.x * uvScale.x;
     float v = pos.y * uvScale.y;
-    float wave = waveField(u, time) * 0.5 + 0.25;
-    float distV = (v - wave) / max(particleSize, 0.001);
-    float glow = exp(-distV * distV);
-    float vFalloff = pow(saturate(1.0 - v), 2.0 + falloff * 4.0);
-    float result = glow * intensity * vFalloff;
-    return float4(color.rgb * result, result * opacity * glow);
-}
 
+    float wave = waveField(u, time * 0.7);
+    float pv = (wave * 0.4 + 0.3) / max(particleSize, 0.001);
+    float particle = noise(float2(u * density * 3.0 + wave * 2.0, v * density + time * 0.3));
+    particle = pow(particle, 2.0) * 1.5;
+    float baseEmit = pow(saturate(1.0 - v), 2.0 + falloff * 4.0);
+    float result = (baseEmit * 0.25 + particle * 0.9) * intensity;
+
+    return float4(color.rgb * result, result * opacity);
+}
