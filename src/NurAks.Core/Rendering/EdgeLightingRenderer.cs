@@ -28,7 +28,6 @@ public class EdgeLightingRenderer : IDisposable
         _edgeRenderer = new EdgeRenderer();
         _animationEngine = new AnimationEngine();
         _patternRegistry = PatternRegistry.CreateDefaults();
-        ActivePattern = _patternRegistry.Get("particle-wave");
     }
 
     /// <summary>Render all enabled edges.</summary>

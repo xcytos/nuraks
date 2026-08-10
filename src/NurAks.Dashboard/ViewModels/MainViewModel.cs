@@ -99,6 +99,7 @@ public partial class MainViewModel : ViewModelBase
         _ = ConnectHardwareThemeAsync();
 
         AvailablePatterns = EdgeLightingService.GetAvailablePatterns();
+        SetActivePattern("particle-wave");
 
         _performanceMonitor.Start();
         _performanceTimer = new System.Windows.Forms.Timer { Interval = 1000 };

@@ -349,6 +349,7 @@ public sealed partial class EdgeLightingPage : Page
 
     private void PopulatePatterns()
     {
+        _loading = true;
         foreach (var pattern in ViewModel.AvailablePatterns)
         {
             PatternComboBox.Items.Add(new ComboBoxItem { Content = pattern.Name, Tag = pattern.Id });
@@ -365,6 +366,7 @@ public sealed partial class EdgeLightingPage : Page
             }
         }
         PatternComboBox.SelectedIndex = idx;
+        _loading = false;
     }
 
     private void PatternComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
