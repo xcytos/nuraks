@@ -32,3 +32,4 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET
     float result = glow * intensity * vFalloff;
     return float4(color.rgb * result, result * opacity * glow);
 }
+

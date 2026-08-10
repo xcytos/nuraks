@@ -44,7 +44,7 @@ float4 main(float4 input : COLOR0) : SV_TARGET
     float u = input.r;
     float v = input.g;
 
-    float wave = waveField(u, time) * 0.5 + 0.25;
+    float wave = waveField(u, time) * 0.3 + 0.05;
     float distV = (v - wave) / max(particleSize, 0.001);
     float glow = exp(-distV * distV);
 
@@ -62,7 +62,7 @@ float4 main(float4 input : COLOR0) : SV_TARGET
         return new Dictionary<string, float>
         {
             ["density"] = 6.0f,
-            ["particleSize"] = 0.06f,
+            ["particleSize"] = 0.12f,
             ["amplitude"] = 0.6f,
             ["frequency"] = 1.5f,
             ["speed"] = 2.0f,
