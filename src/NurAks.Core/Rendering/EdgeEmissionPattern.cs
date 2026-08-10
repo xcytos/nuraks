@@ -2,16 +2,10 @@ using NurAks.Common.Interfaces;
 
 namespace NurAks.Core.Rendering;
 
-/// <summary>
-/// Procedural edge-emission pattern using gradient-based falloff.
-/// Produces a smooth light emission that fades from the screen edge outward
-/// with a controllable exponential curve.
-/// </summary>
 public sealed class EdgeEmissionPattern : IPattern
 {
     public string Name => "Edge Emission";
 
-    /// <summary>HLSL source reserved for future PixelShaderEffect pipeline.</summary>
     public string ShaderSource => @"
 float4 color;
 float intensity;
@@ -30,7 +24,9 @@ float4 main(float4 input : COLOR0) : SV_TARGET
 }
 ";
 
-    public string? CompiledShaderResource => "NurAks.Core.Shaders.emission.cso";    public IReadOnlyDictionary<string, float> GetUniforms(PatternContext ctx)
+    public string? CompiledShaderResource => "NurAks.Core.Shaders.emission.cso";
+
+    public IReadOnlyDictionary<string, float> GetUniforms(PatternContext ctx)
     {
         float falloffNorm = ctx.FalloffDist / Math.Max(ctx.TotalExtent, 1f);
 

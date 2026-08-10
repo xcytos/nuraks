@@ -52,7 +52,7 @@ public static class PatternRenderer
             }
             else
             {
-                RenderGradient(clds, pattern, ctx, totalExtent, horizontal);
+                RenderGradient(clds, pattern, ctx, w, h);
             }
         }
 
@@ -63,13 +63,9 @@ public static class PatternRenderer
         CanvasDrawingSession ds,
         IPattern pattern,
         PatternContext ctx,
-        float totalExtent,
-        bool horizontal)
+        float w,
+        float h)
     {
-        float w = horizontal ? 1 : totalExtent;
-        float h = horizontal ? totalExtent : 1;
-        w = Math.Max(w, 1); h = Math.Max(h, 1);
-
         var uniforms = pattern.GetUniforms(ctx);
         float exponent = 2.0f;
         if (uniforms.TryGetValue("exponent", out var exp)) exponent = exp;
@@ -85,13 +81,15 @@ public static class PatternRenderer
         }
 
         using var brush = new CanvasLinearGradientBrush(ds, stops);
-        if (horizontal)
+        if (w > h)
         {
+            // Horizontal edge: gradient goes down (perpendicular)
             brush.StartPoint = new Vector2(0, 0);
             brush.EndPoint = new Vector2(0, h);
         }
         else
         {
+            // Vertical edge: gradient goes right (perpendicular)
             brush.StartPoint = new Vector2(0, 0);
             brush.EndPoint = new Vector2(w, 0);
         }
