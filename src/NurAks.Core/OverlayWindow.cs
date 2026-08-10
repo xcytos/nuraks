@@ -51,7 +51,7 @@ public class OverlayWindow : IOverlay
         int screenH = Win32.GetSystemMetrics(Win32.SM_CYSCREEN);
 
         _hwnd = Win32Ex.CreateWindowEx(
-            Win32.WS_EX_LAYERED | Win32.WS_EX_TRANSPARENT | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE,
+            Win32.WS_EX_LAYERED | Win32.WS_EX_TRANSPARENT | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE | Win32.WS_EX_TOPMOST,
             WINDOW_CLASS,
             WINDOW_TITLE,
             0,

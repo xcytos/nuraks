@@ -22,6 +22,8 @@ public class EdgeLightingService : IEdgeLightingService
     private volatile bool _renderLoopActive;
     private bool _disposed;
     private DateTime _lastFrameTime;
+    private IntPtr _lastForegroundWindow;
+    private DateTime _lastTopmostAssertion = DateTime.MinValue;
 
     public EdgeLightingController Controller => _controller;
     public bool IsRunning => _isRunning;
@@ -129,6 +131,8 @@ public class EdgeLightingService : IEdgeLightingService
     {
         if (!_isRunning) return;
 
+        KeepOverlayOnTop();
+
         var now = DateTime.UtcNow;
         float elapsed = (float)(now - _lastFrameTime).TotalMilliseconds;
         _lastFrameTime = now;
@@ -156,6 +160,36 @@ public class EdgeLightingService : IEdgeLightingService
         if (pixels != null && _overlayEngine.Overlay is OverlayWindow overlay)
         {
             overlay.Update(pixels, _renderEngine.Width, _renderEngine.Height);
+        }
+    }
+
+    /// <summary>
+    /// Keeps the overlay on top of the desktop. When the foreground window changes
+    /// (app switch, fullscreen app, etc.) the OS can cover or demote the overlay,
+    /// so we re-assert TOPMOST z-order and visibility.
+    /// </summary>
+    private void KeepOverlayOnTop()
+    {
+        var overlay = _overlayEngine.Overlay as OverlayWindow;
+        if (overlay == null || !_isRunning) return;
+
+        var now = DateTime.UtcNow;
+        IntPtr foreground = Win32.GetForegroundWindow();
+
+        bool foregroundChanged = foreground != _lastForegroundWindow;
+        bool periodic = (now - _lastTopmostAssertion).TotalMilliseconds >= 500;
+        bool visibleButCovered = foregroundChanged && foreground != IntPtr.Zero;
+
+        if (foregroundChanged)
+            _lastForegroundWindow = foreground;
+
+        if (periodic || visibleButCovered)
+        {
+            if (!overlay.IsVisible)
+                overlay.Show();
+
+            overlay.BringToFront();
+            _lastTopmostAssertion = now;
         }
     }
 
