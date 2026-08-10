@@ -1,6 +1,7 @@
 using Microsoft.Graphics.Canvas;
 using Windows.UI;
 using NurAks.Common.Enums;
+using NurAks.Common.Interfaces;
 using NurAks.Common.Models;
 using Color = Windows.UI.Color;
 
@@ -13,17 +14,24 @@ public class EdgeLightingRenderer : IDisposable
 {
     private readonly EdgeRenderer _edgeRenderer;
     private readonly AnimationEngine _animationEngine;
+    private float _totalTime;
     private bool _disposed;
+
+    /// <summary>Optional procedural pattern; when set, replaces the traditional style switch.</summary>
+    public IPattern? ActivePattern { get; set; }
 
     public EdgeLightingRenderer()
     {
         _edgeRenderer = new EdgeRenderer();
         _animationEngine = new AnimationEngine();
+        ActivePattern = new EdgeEmissionPattern();
     }
 
     /// <summary>Render all enabled edges.</summary>
     public void Render(CanvasDrawingSession ds, EdgeLightingState state, float screenWidth, float screenHeight, float elapsedMs)
     {
+        _totalTime += elapsedMs * 0.001f;
+
         foreach (var edge in state.Edges.Where(e => e.Value.IsEnabled))
         {
             var edgeConfig = edge.Value;
@@ -78,6 +86,29 @@ public class EdgeLightingRenderer : IDisposable
         var softness = config.Softness;
         var blurRadius = config.BlurRadius;
         var blendMode = config.BlendMode;
+
+        if (ActivePattern != null)
+        {
+            var ctx = new PatternContext
+            {
+                R = color.R, G = color.G, B = color.B,
+                Opacity = opacity,
+                Intensity = 1f,
+                Thickness = thickness,
+                FalloffDist = EdgeRenderer.Remap(falloff, 0, 100, 0, thickness * 4f),
+                TotalExtent = thickness + EdgeRenderer.Remap(falloff, 0, 100, 0, thickness * 4f),
+                Time = _totalTime
+            };
+
+            using var patternOutput = PatternRenderer.Render(ds, ActivePattern, rect, position, ctx);
+            var (pw, ph) = PatternRenderer.GetPatternSize(rect, position, ctx.TotalExtent);
+
+            EdgeRenderer.DrawStyled(ds, rect, position, blurRadius, softness, falloff, blendMode, (d, r, p) =>
+            {
+                d.DrawImage(patternOutput, rect.X, rect.Y);
+            });
+            return;
+        }
 
         if (gradient != null && gradient.Stops.Count > 0)
         {

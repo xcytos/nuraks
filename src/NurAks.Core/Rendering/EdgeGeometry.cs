@@ -44,6 +44,39 @@ public static class EdgeGeometry
         };
     }
 
+    /// <summary>Compute normalized UV for a point relative to an edge, given the total extent (thickness + falloff).</summary>
+    public static EdgeUV GetNormalizedUV(EdgePosition edge, EdgeRect rect, float pointX, float pointY, float totalExtent)
+    {
+        bool horizontal = edge is EdgePosition.Top or EdgePosition.Bottom;
+        float edgeLength = horizontal ? rect.Width : rect.Height;
+
+        if (edgeLength <= 0 || totalExtent <= 0)
+            return new EdgeUV();
+
+        float u, v;
+
+        if (horizontal)
+        {
+            u = (pointX - rect.X) / edgeLength;
+
+            if (edge == EdgePosition.Top)
+                v = (pointY - rect.Y) / totalExtent;
+            else
+                v = (rect.Y + rect.Height - pointY) / totalExtent;
+        }
+        else
+        {
+            u = (pointY - rect.Y) / edgeLength;
+
+            if (edge == EdgePosition.Left)
+                v = (pointX - rect.X) / totalExtent;
+            else
+                v = (rect.X + rect.Width - pointX) / totalExtent;
+        }
+
+        return new EdgeUV { U = Math.Clamp(u, 0f, 1f), V = Math.Clamp(v, 0f, 1f) };
+    }
+
     /// <summary>Get all edge rectangles.</summary>
     public static Dictionary<EdgePosition, EdgeRect> GetAllEdges(float screenWidth, float screenHeight, float thickness)
     {

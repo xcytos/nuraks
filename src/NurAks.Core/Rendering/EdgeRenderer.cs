@@ -115,7 +115,7 @@ public class EdgeRenderer : IDisposable
         });
     }
 
-    private static void DrawStyled(CanvasDrawingSession ds, EdgeRect edge, EdgePosition pos,
+    internal static void DrawStyled(CanvasDrawingSession ds, EdgeRect edge, EdgePosition pos,
         int blurRadius, int softness, int falloff, BlendMode blendMode,
         Action<CanvasDrawingSession, EdgeRect, EdgePosition> drawCore)
     {
@@ -148,7 +148,7 @@ public class EdgeRenderer : IDisposable
         return Math.Clamp(b, 0, 120);
     }
 
-    private static float Remap(int value, int inMin, int inMax, float outMin, float outMax)
+    internal static float Remap(int value, int inMin, int inMax, float outMin, float outMax)
     {
         return outMin + (value - inMin) / (float)(inMax - inMin) * (outMax - outMin);
     }
