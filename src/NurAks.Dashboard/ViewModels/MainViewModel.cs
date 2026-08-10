@@ -230,8 +230,50 @@ public partial class MainViewModel : ViewModelBase
     /// <summary>Switch the active procedural pattern (empty = manual mode).</summary>
     public void SetActivePattern(string? patternId)
     {
+        SaveActivePatternPreset();
+
         ActivePatternId = patternId ?? "";
         EdgeLightingService.SetActivePattern(string.IsNullOrEmpty(ActivePatternId) ? null : ActivePatternId);
+
+        if (!string.IsNullOrEmpty(ActivePatternId))
+        {
+            if (!Config.EdgeLighting.PatternPresets.TryGetValue(ActivePatternId, out var preset))
+            {
+                preset = new PatternPreset { Thickness = 8, Falloff = 40 };
+                Config.EdgeLighting.PatternPresets[ActivePatternId] = preset;
+            }
+            ApplyPresetToEdges(preset);
+            ApplyConfig();
+        }
+    }
+
+    /// <summary>Persist current edge values to the active pattern's preset.</summary>
+    public void SaveActivePatternPreset()
+    {
+        if (string.IsNullOrEmpty(ActivePatternId)) return;
+        var presets = Config.EdgeLighting.PatternPresets;
+        if (!presets.ContainsKey(ActivePatternId))
+            presets[ActivePatternId] = new PatternPreset();
+
+        var p = presets[ActivePatternId];
+        var first = Config.EdgeLighting.Top;
+        p.Thickness = first.Thickness;
+        p.Opacity = first.Opacity;
+        p.Falloff = first.Falloff;
+        p.Softness = first.Softness;
+        p.BlurRadius = first.BlurRadius;
+    }
+
+    private void ApplyPresetToEdges(PatternPreset preset)
+    {
+        foreach (var edge in new[] { Config.EdgeLighting.Top, Config.EdgeLighting.Bottom, Config.EdgeLighting.Left, Config.EdgeLighting.Right })
+        {
+            edge.Thickness = preset.Thickness;
+            edge.Opacity = preset.Opacity;
+            edge.Falloff = preset.Falloff;
+            edge.Softness = preset.Softness;
+            edge.BlurRadius = preset.BlurRadius;
+        }
     }
 
     /// <summary>Add a new gradient to the library and apply.</summary>
