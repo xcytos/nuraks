@@ -18,6 +18,13 @@ public class EdgeRenderer : IDisposable
     {
         DrawStyled(ds, edge, pos, blurRadius, softness, falloff, blendMode, (d, r, p) =>
         {
+            if (falloff == 0 && softness == 0)
+            {
+                using var solidBrush = new CanvasSolidColorBrush(d, WithOpacity(color, opacity));
+                d.FillRectangle(r.X, r.Y, r.Width, r.Height, solidBrush);
+                return;
+            }
+
             float totalExpand = thickness + Remap(falloff, 0, 100, 0, thickness * 4);
             var (expanded, s, e) = GetFalloffExtents(r, p, totalExpand, thickness);
             using var brush = CreateFalloffBrush(d, s, e, color, opacity, softness);
@@ -89,48 +96,23 @@ public class EdgeRenderer : IDisposable
 
         if (stops.Length == 0) return;
 
-        ds.Blend = MapBlendMode(blendMode);
-
-        if (horizontal)
+        DrawStyled(ds, edge, position, blurRadius, softness, falloff, blendMode, (d, r, p) =>
         {
-            DrawStyled(ds, edge, position, blurRadius, softness, falloff, blendMode, (d, r, p) =>
+            using var brush = new CanvasLinearGradientBrush(d, stops)
             {
-                using var brush = new CanvasLinearGradientBrush(d, stops)
-                {
-                    StartPoint = new Vector2(edge.X, edge.Y),
-                    EndPoint = new Vector2(edge.X + edge.Width, edge.Y)
-                };
-                if (style == EdgeStyle.Border)
-                {
-                    using var geometry = CanvasGeometry.CreateRectangle(d, new Windows.Foundation.Rect(edge.X, edge.Y, edge.Width, edge.Height));
-                    d.DrawGeometry(geometry, brush, thickness);
-                }
-                else
-                {
-                    d.FillRectangle(edge.X, edge.Y, edge.Width, edge.Height, brush);
-                }
-            });
-        }
-        else
-        {
-            DrawStyled(ds, edge, position, blurRadius, softness, falloff, blendMode, (d, r, p) =>
+                StartPoint = horizontal ? new Vector2(edge.X, edge.Y) : new Vector2(edge.X, edge.Y),
+                EndPoint = horizontal ? new Vector2(edge.X + edge.Width, edge.Y) : new Vector2(edge.X, edge.Y + edge.Height)
+            };
+            if (style == EdgeStyle.Border)
             {
-                using var brush = new CanvasLinearGradientBrush(d, stops)
-                {
-                    StartPoint = new Vector2(edge.X, edge.Y),
-                    EndPoint = new Vector2(edge.X, edge.Y + edge.Height)
-                };
-                if (style == EdgeStyle.Border)
-                {
-                    using var geometry = CanvasGeometry.CreateRectangle(d, new Windows.Foundation.Rect(edge.X, edge.Y, edge.Width, edge.Height));
-                    d.DrawGeometry(geometry, brush, thickness);
-                }
-                else
-                {
-                    d.FillRectangle(edge.X, edge.Y, edge.Width, edge.Height, brush);
-                }
-            });
-        }
+                using var geometry = CanvasGeometry.CreateRectangle(d, new Windows.Foundation.Rect(edge.X, edge.Y, edge.Width, edge.Height));
+                d.DrawGeometry(geometry, brush, thickness);
+            }
+            else
+            {
+                d.FillRectangle(edge.X, edge.Y, edge.Width, edge.Height, brush);
+            }
+        });
     }
 
     private static void DrawStyled(CanvasDrawingSession ds, EdgeRect edge, EdgePosition pos,
