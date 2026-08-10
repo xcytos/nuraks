@@ -36,7 +36,6 @@ float4 main(float4 input : COLOR0) : SV_TARGET
 
         return new Dictionary<string, float>
         {
-            ["exponent"] = 2.0f + falloffNorm * 4.0f,
             ["falloff"] = falloffNorm,
             ["opacity"] = ctx.Opacity,
             ["intensity"] = ctx.Intensity,
