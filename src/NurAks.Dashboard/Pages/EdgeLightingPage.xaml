@@ -44,6 +44,7 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -166,6 +167,14 @@
                                 <ComboBoxItem Content="Screen" Tag="Screen"/>
                                 <ComboBoxItem Content="Overlay" Tag="Overlay"/>
                                 <ComboBoxItem Content="Add" Tag="Add"/>
+                            </ComboBox>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Style="{StaticResource CardStyle}">
+                        <StackPanel Padding="8,6" Spacing="4">
+                            <TextBlock Text="Pattern" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                            <ComboBox x:Name="PatternComboBox" SelectionChanged="PatternComboBox_SelectionChanged" FontSize="12">
+                                <ComboBoxItem Content="Manual (style-based)" Tag=""/>
                             </ComboBox>
                         </StackPanel>
                     </Border>

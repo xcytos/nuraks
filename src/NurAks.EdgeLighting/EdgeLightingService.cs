@@ -108,6 +108,22 @@ public class EdgeLightingService : IEdgeLightingService
         }
     }
 
+    /// <inheritdoc />
+    public IReadOnlyList<PatternInfo> GetAvailablePatterns()
+    {
+        return _renderer.PatternRegistry.Patterns
+            .Select(kv => new PatternInfo { Id = kv.Key, Name = kv.Value.Name })
+            .ToList();
+    }
+
+    /// <inheritdoc />
+    public void SetActivePattern(string? patternId)
+    {
+        _renderer.ActivePattern = string.IsNullOrEmpty(patternId)
+            ? null
+            : _renderer.PatternRegistry.Get(patternId);
+    }
+
     /// <summary>Render a frame.</summary>
     public void RenderFrame()
     {

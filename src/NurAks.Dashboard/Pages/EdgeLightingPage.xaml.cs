@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using NurAks.Common.Enums;
+using NurAks.Common.Interfaces;
 using NurAks.Common.Models;
 using NurAks.Dashboard.Controls;
 using NurAks.Dashboard.ViewModels;
@@ -31,6 +32,7 @@ public sealed partial class EdgeLightingPage : Page
         _loading = false;
         UpdateGlobalStatus();
         PopulateGradients();
+        PopulatePatterns();
         EdgeListView.SelectedIndex = 0;
         LoadSelection("All");
         UpdateHcrUi();
@@ -342,6 +344,35 @@ public sealed partial class EdgeLightingPage : Page
             foreach (var edge in _currentEdges)
                 edge.BlendMode = mode;
             ViewModel.ApplyConfig();
+        }
+    }
+
+    private void PopulatePatterns()
+    {
+        foreach (var pattern in ViewModel.AvailablePatterns)
+        {
+            PatternComboBox.Items.Add(new ComboBoxItem { Content = pattern.Name, Tag = pattern.Id });
+        }
+
+        string activeId = ViewModel.ActivePatternId;
+        int idx = 0;
+        for (int i = 0; i < PatternComboBox.Items.Count; i++)
+        {
+            if (PatternComboBox.Items[i] is ComboBoxItem item && item.Tag?.ToString() == activeId)
+            {
+                idx = i;
+                break;
+            }
+        }
+        PatternComboBox.SelectedIndex = idx;
+    }
+
+    private void PatternComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        if (PatternComboBox.SelectedItem is ComboBoxItem item)
+        {
+            ViewModel.SetActivePattern(item.Tag?.ToString());
         }
     }
 

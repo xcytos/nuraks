@@ -47,6 +47,9 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     private bool _hardwareConnected;
 
+    [ObservableProperty]
+    private string _activePatternId = "";
+
     public MainViewModel()
     {
         _appManager = new AppManager(new EdgeLightingService());
@@ -60,6 +63,9 @@ public partial class MainViewModel : ViewModelBase
     public PresetManager PresetManager => _presetManager;
     public IEdgeLightingService EdgeLightingService => _appManager.EdgeLightingService;
     public PerformanceMonitor PerformanceMonitor => _performanceMonitor;
+
+    /// <summary>Available procedural patterns (id, name pairs).</summary>
+    public IReadOnlyList<PatternInfo> AvailablePatterns { get; private set; } = Array.Empty<PatternInfo>();
 
     public event Action<string>? NavigateRequested;
 
@@ -91,6 +97,8 @@ public partial class MainViewModel : ViewModelBase
         _themeObserver.ThemeChanged += OnThemeChanged;
         _themeObserver.ConnectionChanged += OnThemeConnectionChanged;
         _ = ConnectHardwareThemeAsync();
+
+        AvailablePatterns = EdgeLightingService.GetAvailablePatterns();
 
         _performanceMonitor.Start();
         _performanceTimer = new System.Windows.Forms.Timer { Interval = 1000 };
@@ -216,6 +224,13 @@ public partial class MainViewModel : ViewModelBase
     public void ApplyConfig()
     {
         _appManager.ApplyConfig();
+    }
+
+    /// <summary>Switch the active procedural pattern (empty = manual mode).</summary>
+    public void SetActivePattern(string? patternId)
+    {
+        ActivePatternId = patternId ?? "";
+        EdgeLightingService.SetActivePattern(string.IsNullOrEmpty(ActivePatternId) ? null : ActivePatternId);
     }
 
     /// <summary>Add a new gradient to the library and apply.</summary>
