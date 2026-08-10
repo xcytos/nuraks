@@ -8,13 +8,13 @@
     mc:Ignorable="d"
     Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
 
-    <Grid Padding="24" RowSpacing="16">
+    <Grid Padding="16" RowSpacing="10">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
             <TextBlock Text="Edge Lighting" Style="{StaticResource TitleTextBlockStyle}"/>
             <Border Background="{ThemeResource SolidBackgroundFillColorSecondary}"
                     CornerRadius="12" Padding="8,2">
@@ -22,9 +22,9 @@
             </Border>
         </StackPanel>
 
-        <Grid Grid.Row="1" ColumnSpacing="16">
+        <Grid Grid.Row="1" ColumnSpacing="10">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="160"/>
+                <ColumnDefinition Width="150"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
@@ -39,7 +39,7 @@
             </ListView>
 
             <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
-                <Grid Padding="0,0,4,0" RowSpacing="16" ColumnSpacing="16">
+                <Grid Padding="0,0,4,0" RowSpacing="10" ColumnSpacing="10">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
@@ -52,18 +52,18 @@
                     </Grid.ColumnDefinitions>
 
                     <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource CardStyle}">
-                        <StackPanel Padding="16" Spacing="12">
+                        <StackPanel Padding="10" Spacing="8">
                             <TextBlock x:Name="EdgeTitle" Text="Right Edge" Style="{StaticResource SubtitleTextBlockStyle}"/>
                             <ToggleSwitch x:Name="EdgeEnabledToggle" Header="Enabled" Toggled="EdgeEnabledToggle_Toggled"/>
                         </StackPanel>
                     </Border>
 
                     <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource CardStyle}">
-                        <StackPanel Padding="16" Spacing="12">
+                        <StackPanel Padding="10" Spacing="8">
                             <TextBlock Text="Color" Style="{StaticResource SubtitleTextBlockStyle}"/>
                             <ToggleSwitch x:Name="HcrToggle" Header="Use hardware theme (HCR)"
                                           Toggled="HcrToggle_Toggled"/>
-                            <TextBlock x:Name="HcrStatusText" Text="HCR not connected - fallback to manual" Opacity="0.7" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="HcrStatusText" Text="HCR not connected - fallback to manual" Opacity="0.7" TextWrapping="Wrap" FontSize="11"/>
                             <ComboBox x:Name="GradientComboBox" Header="Gradient" SelectionChanged="GradientComboBox_SelectionChanged"/>
                             <Button x:Name="PickColorButton" Content="Pick Solid Color" Tag="Right" Click="PickColor_Click"/>
                             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -75,7 +75,7 @@
                     </Border>
 
                     <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource CardStyle}">
-                        <StackPanel Padding="16" Spacing="12">
+                        <StackPanel Padding="10" Spacing="8">
                             <TextBlock Text="Style" Style="{StaticResource SubtitleTextBlockStyle}"/>
                             <RadioButtons x:Name="StyleRadioButtons" SelectionChanged="StyleRadioButtons_SelectionChanged">
                                 <RadioButton Content="Solid" Tag="Solid"/>
@@ -87,7 +87,7 @@
                     </Border>
 
                     <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource CardStyle}">
-                        <StackPanel Padding="16" Spacing="12">
+                        <StackPanel Padding="10" Spacing="8">
                             <TextBlock Text="Animation" Style="{StaticResource SubtitleTextBlockStyle}"/>
                             <RadioButtons x:Name="AnimationRadioButtons" SelectionChanged="AnimationRadioButtons_SelectionChanged">
                                 <RadioButton Content="Static" Tag="Static" IsChecked="True"/>
@@ -98,38 +98,49 @@
                     </Border>
 
                     <Border Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Style="{StaticResource CardStyle}">
-                        <StackPanel Padding="16" Spacing="10">
-                            <TextBlock Text="Sliders" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                        <Grid Padding="10" RowSpacing="4" ColumnSpacing="10">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="65"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="40"/>
+                            </Grid.ColumnDefinitions>
 
-                            <TextBlock Text="Thickness" Opacity="0.7"/>
-                            <Slider x:Name="ThicknessSlider" Minimum="1" Maximum="100" Value="5"
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Thickness" Opacity="0.7" VerticalAlignment="Center"/>
+                            <Slider Grid.Row="0" Grid.Column="1" x:Name="ThicknessSlider" Minimum="1" Maximum="100" Value="5"
                                     ValueChanged="ThicknessSlider_ValueChanged"/>
-                            <TextBlock x:Name="ThicknessText" Text="5px" Opacity="0.5" HorizontalAlignment="Right"/>
+                            <TextBlock Grid.Row="0" Grid.Column="2" x:Name="ThicknessText" Text="5px" Opacity="0.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
 
-                            <TextBlock Text="Opacity" Opacity="0.7"/>
-                            <Slider x:Name="OpacitySlider" Minimum="0" Maximum="100" Value="100"
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Opacity" Opacity="0.7" VerticalAlignment="Center"/>
+                            <Slider Grid.Row="1" Grid.Column="1" x:Name="OpacitySlider" Minimum="0" Maximum="100" Value="100"
                                     ValueChanged="OpacitySlider_ValueChanged"/>
-                            <TextBlock x:Name="OpacityText" Text="100%" Opacity="0.5" HorizontalAlignment="Right"/>
+                            <TextBlock Grid.Row="1" Grid.Column="2" x:Name="OpacityText" Text="100%" Opacity="0.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
 
-                            <TextBlock Text="Falloff" Opacity="0.7"/>
-                            <Slider x:Name="FalloffSlider" Minimum="0" Maximum="100" Value="0"
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Falloff" Opacity="0.7" VerticalAlignment="Center"/>
+                            <Slider Grid.Row="2" Grid.Column="1" x:Name="FalloffSlider" Minimum="0" Maximum="100" Value="0"
                                     ValueChanged="FalloffSlider_ValueChanged"/>
-                            <TextBlock x:Name="FalloffText" Text="0" Opacity="0.5" HorizontalAlignment="Right"/>
+                            <TextBlock Grid.Row="2" Grid.Column="2" x:Name="FalloffText" Text="0" Opacity="0.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
 
-                            <TextBlock Text="Softness" Opacity="0.7"/>
-                            <Slider x:Name="SoftnessSlider" Minimum="0" Maximum="100" Value="0"
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="Softness" Opacity="0.7" VerticalAlignment="Center"/>
+                            <Slider Grid.Row="3" Grid.Column="1" x:Name="SoftnessSlider" Minimum="0" Maximum="100" Value="0"
                                     ValueChanged="SoftnessSlider_ValueChanged"/>
-                            <TextBlock x:Name="SoftnessText" Text="0" Opacity="0.5" HorizontalAlignment="Right"/>
+                            <TextBlock Grid.Row="3" Grid.Column="2" x:Name="SoftnessText" Text="0" Opacity="0.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
 
-                            <TextBlock Text="Blur Radius" Opacity="0.7"/>
-                            <Slider x:Name="BlurRadiusSlider" Minimum="0" Maximum="100" Value="0"
+                            <TextBlock Grid.Row="4" Grid.Column="0" Text="Blur" Opacity="0.7" VerticalAlignment="Center"/>
+                            <Slider Grid.Row="4" Grid.Column="1" x:Name="BlurRadiusSlider" Minimum="0" Maximum="100" Value="0"
                                     ValueChanged="BlurRadiusSlider_ValueChanged"/>
-                            <TextBlock x:Name="BlurRadiusText" Text="0" Opacity="0.5" HorizontalAlignment="Right"/>
-                        </StackPanel>
+                            <TextBlock Grid.Row="4" Grid.Column="2" x:Name="BlurRadiusText" Text="0" Opacity="0.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
                     </Border>
 
                     <Border Grid.Row="3" Grid.Column="0" Style="{StaticResource CardStyle}">
-                        <StackPanel Padding="16" Spacing="12">
+                        <StackPanel Padding="10" Spacing="8">
                             <TextBlock Text="Blend Mode" Style="{StaticResource SubtitleTextBlockStyle}"/>
                             <ComboBox x:Name="BlendModeComboBox" Header="Blend" SelectionChanged="BlendModeComboBox_SelectionChanged">
                                 <ComboBoxItem Content="Normal" Tag="Normal"/>
