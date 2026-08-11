@@ -1,4 +1,5 @@
 using NurAks.Common.Enums;
+using System.Numerics;
 
 namespace NurAks.Core.Rendering;
 
@@ -99,5 +100,62 @@ public static class EdgeGeometry
             Width = rect.Width * scale,
             Height = rect.Height * scale
         };
+    }
+
+    /// <summary>
+    /// Compute the expanded edge-zone rectangle (edge line + falloff extent).
+    /// This is the region where the edge glow is visible; v=0 lies along the
+    /// physical screen edge, v=1 at the far (inward) boundary.
+    /// </summary>
+    public static EdgeRect GetEdgeZone(EdgePosition edge, EdgeRect edgeRect, float totalExtent)
+    {
+        return edge switch
+        {
+            EdgePosition.Top => new EdgeRect { X = 0, Y = 0, Width = edgeRect.Width, Height = totalExtent },
+            EdgePosition.Bottom => new EdgeRect { X = 0, Y = edgeRect.Y + edgeRect.Height - totalExtent, Width = edgeRect.Width, Height = totalExtent },
+            EdgePosition.Left => new EdgeRect { X = 0, Y = 0, Width = totalExtent, Height = edgeRect.Height },
+            EdgePosition.Right => new EdgeRect { X = edgeRect.X + edgeRect.Width - totalExtent, Y = 0, Width = totalExtent, Height = edgeRect.Height },
+            _ => edgeRect
+        };
+    }
+
+    /// <summary>
+    /// Compute the UV transform (scale + offset + swap) that maps the shader's
+    /// SV_POSITION coordinates (relative to the edge-zone top-left) into
+    /// edge-local (U,V) space.
+    ///
+    ///   U = position along the edge (0..1)
+    ///   V = distance from the screen edge (0 at edge, 1 at max extent)
+    ///
+    /// The shader receives uvScale and uvOffset and applies:
+    ///   uv = (pos.xy + uvOffset) * uvScale
+    ///   u = uvSwap ? uv.y : uv.x
+    ///   v = uvSwap ? uv.x : uv.y
+    /// </summary>
+    public static (Vector2 Scale, Vector2 Offset, float Swap) GetUVTransform(
+        EdgePosition edge, float edgeLength, float totalExtent)
+    {
+        switch (edge)
+        {
+            case EdgePosition.Top:
+                return (new Vector2(1f / edgeLength, 1f / totalExtent), Vector2.Zero, 0f);
+
+            case EdgePosition.Bottom:
+                // Zone-local: v=0 at pos.y = totalExtent (screen edge), v=1 at pos.y = 0.
+                return (new Vector2(1f / edgeLength, -1f / totalExtent),
+                    new Vector2(0, -totalExtent), 0f);
+
+            case EdgePosition.Left:
+                // Edge runs vertically; U along Y, V along X.
+                return (new Vector2(1f / totalExtent, 1f / edgeLength), Vector2.Zero, 1f);
+
+            case EdgePosition.Right:
+                // Zone-local: v=0 at pos.x = totalExtent (screen edge), v=1 at pos.x = 0.
+                return (new Vector2(-1f / totalExtent, 1f / edgeLength),
+                    new Vector2(-totalExtent, 0), 1f);
+
+            default:
+                return (new Vector2(1f / edgeLength, 1f / totalExtent), Vector2.Zero, 0f);
+        }
     }
 }

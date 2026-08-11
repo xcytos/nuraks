@@ -13,11 +13,14 @@ float falloff;
 float opacity;
 float time;
 float2 uvScale;
+float2 uvOffset;
+float uvSwap;
 
 float4 main(float4 pos : SV_POSITION) : SV_TARGET
 {
-    float u = pos.x * uvScale.x;
-    float v = pos.y * uvScale.y;
+    float2 uv = (pos.xy + uvOffset) * uvScale;
+    float u = saturate(uvSwap > 0.5 ? uv.y : uv.x);
+    float v = saturate(uvSwap > 0.5 ? uv.x : uv.y);
     float edgeFade = saturate(1.0 - v);
     float exponent = 2.0 + falloff * 4.0;
     float glow = pow(edgeFade, exponent);
@@ -26,7 +29,7 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET
 }
 ";
 
-    public string? CompiledShaderResource => "NurAks.Core.Shaders.edgeglow.cso";
+    public string? CompiledShaderResource => "NurAks.Core.Shaders.emission.cso";
 
     public IReadOnlyDictionary<string, float> GetUniforms(PatternContext ctx)
     {

@@ -19,6 +19,8 @@ float falloff;
 float opacity;
 float time;
 float2 uvScale;
+float2 uvOffset;
+float uvSwap;
 
 float hash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
 
@@ -41,8 +43,9 @@ float waveField(float u, float t)
 
 float4 main(float4 pos : SV_POSITION) : SV_TARGET
 {
-    float u = pos.x * uvScale.x;
-    float v = pos.y * uvScale.y;
+    float2 uv = (pos.xy + uvOffset) * uvScale;
+    float u = saturate(uvSwap > 0.5 ? uv.y : uv.x);
+    float v = saturate(uvSwap > 0.5 ? uv.x : uv.y);
 
     float wave = waveField(u, time * 0.7);
     float particle = noise(float2(u * density * 3.0 + wave * 2.0, v * density + time * 0.3));

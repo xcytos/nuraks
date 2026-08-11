@@ -19,6 +19,25 @@ public static class PatternRenderer
 {
     private static readonly Dictionary<string, PixelShaderEffect> _shaderCache = new();
 
+    // Keyed by edge position + size so every edge gets its own target. Win2D
+    // command lists hold a reference to images drawn into them (playback happens
+    // when the parent session flushes). Sharing one target between edges with
+    // equal dimensions (Top/Bottom, Left/Right) would make each edge play back
+    // the last edge's content.
+    private static readonly Dictionary<(EdgePosition, int, int), CanvasRenderTarget> _targetCache = new();
+
+    private static CanvasRenderTarget GetTarget(CanvasDrawingSession clds, EdgePosition pos, int w, int h)
+    {
+        var key = (pos, w, h);
+        if (_targetCache.TryGetValue(key, out var cached) && cached != null)
+            return cached;
+
+        cached?.Dispose();
+        cached = new CanvasRenderTarget(clds, w, h);
+        _targetCache[key] = cached;
+        return cached;
+    }
+
     /// <summary>
     /// Render the pattern into a command list sized (edgeLength x totalExtent)
     /// for horizontal edges or (totalExtent x edgeLength) for vertical edges.
@@ -47,15 +66,31 @@ public static class PatternRenderer
             var shader = TryGetCompiledShader(pattern);
             if (shader != null)
             {
+                var (uvScale, uvOffset, uvSwap) = EdgeGeometry.GetUVTransform(pos, edgeLength, totalExtent);
+
                 shader.Properties["color"] = new Vector4(ctx.R / 255f, ctx.G / 255f, ctx.B / 255f, 1f);
                 foreach (var kv in pattern.GetUniforms(ctx))
                     shader.Properties[kv.Key] = kv.Value;
                 shader.Properties["opacity"] = ctx.Opacity;
-                shader.Properties["uvScale"] = new Vector2(1f / w, 1f / h);
+                shader.Properties["uvScale"] = uvScale;
+                shader.Properties["uvOffset"] = uvOffset;
+                shader.Properties["uvSwap"] = uvSwap;
 
-                // Fill rect to establish bounds, then draw effect over it
+                // Render the generative shader into a render target sized exactly
+                // (w,h). A source-less PixelShaderEffect has no intrinsic output
+                // size; when drawn with a bare DrawImage it fills whatever target
+                // it lands on. By bouncing it through a fixed-size render target
+                // we guarantee the command list stays bounded to the edge zone and
+                // SV_POSITION spans (0,0)-(w,h) on every edge.
+                var rt = GetTarget(clds, pos, (int)Math.Ceiling(w), (int)Math.Ceiling(h));
+                using (var rds = rt.CreateDrawingSession())
+                {
+                    rds.Clear(Color.FromArgb(0, 0, 0, 0));
+                    rds.DrawImage(shader);
+                }
+
                 clds.FillRectangle(0, 0, w, h, Windows.UI.Color.FromArgb(0, 255, 255, 255));
-                clds.DrawImage(shader);
+                clds.DrawImage(rt, 0f, 0f);
             }
             else
             {

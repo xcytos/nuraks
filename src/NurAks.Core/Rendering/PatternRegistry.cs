@@ -32,6 +32,8 @@ public sealed class PatternRegistry
         var registry = new PatternRegistry();
         registry.Register("edge-emission", new EdgeEmissionPattern());
         registry.Register("particle-wave", new ParticleWavePattern());
+        registry.Register("ocean-water", new OceanWaterPattern());
+        registry.Register("fluid-wave", new FluidWavePattern());
         return registry;
     }
 }
