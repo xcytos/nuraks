@@ -26,6 +26,71 @@ public static class PatternRenderer
     // the last edge's content.
     private static readonly Dictionary<(EdgePosition, int, int), CanvasRenderTarget> _targetCache = new();
 
+    // Cached per-edge mask targets containing the perpendicular boundary fade
+    // gradient, composited over the pattern via CanvasComposite.SourceIn.
+    // Keyed identically to _targetCache so every edge gets its own mask size.
+    private static readonly Dictionary<(EdgePosition, int, int), CanvasRenderTarget> _maskCache = new();
+
+    // Perpendicular falloff stops. The pattern fades from the physical screen
+    // edge (v=0) inward, and must reach alpha 0 at the inner zone boundary so it
+    // never renders as a hard-edged box. Alpha is kept low so the pattern reads
+    // as light, not a solid color fill.
+    private static readonly CanvasGradientStop[] BoundaryFadeStops =
+    {
+        new(0.00f, Color.FromArgb(110, 255, 255, 255)),
+        new(0.25f, Color.FromArgb(80, 255, 255, 255)),
+        new(0.50f, Color.FromArgb(40, 255, 255, 255)),
+        new(0.75f, Color.FromArgb(12, 255, 255, 255)),
+        new(1.00f, Color.FromArgb(0, 255, 255, 255))
+    };
+
+    /// <summary>
+    /// Build (and cache) a mask render target sized (w,h) containing a
+    /// perpendicular linear gradient that is opaque near the physical screen
+    /// edge (v=0) and transparent at the inner zone boundary (v=1). Composited
+    /// with CanvasComposite.SourceIn over the pattern, the mask multiplies the
+    /// pattern's alpha so it fades out before reaching a hard edge — keeping
+    /// every pattern looking like a soft edge-glow regardless of the shader's
+    /// own alpha at v=1.
+    /// </summary>
+    private static CanvasRenderTarget GetBoundaryMask(CanvasDrawingSession clds, EdgePosition pos, int w, int h)
+    {
+        var key = (pos, w, h);
+        if (_maskCache.TryGetValue(key, out var cached) && cached != null)
+            return cached;
+
+        cached?.Dispose();
+        cached = new CanvasRenderTarget(clds, w, h);
+        using (var rds = cached.CreateDrawingSession())
+        {
+            rds.Clear(Color.FromArgb(0, 0, 0, 0));
+            using var brush = new CanvasLinearGradientBrush(rds, BoundaryFadeStops, CanvasEdgeBehavior.Clamp, CanvasAlphaMode.Premultiplied);
+
+            brush.StartPoint = pos switch
+            {
+                EdgePosition.Top => new Vector2(0, 0),
+                EdgePosition.Bottom => new Vector2(0, h),
+                EdgePosition.Left => new Vector2(0, 0),
+                EdgePosition.Right => new Vector2(w, 0),
+                _ => new Vector2(0, 0)
+            };
+
+            brush.EndPoint = pos switch
+            {
+                EdgePosition.Top => new Vector2(0, h),
+                EdgePosition.Bottom => new Vector2(0, 0),
+                EdgePosition.Left => new Vector2(w, 0),
+                EdgePosition.Right => new Vector2(0, 0),
+                _ => new Vector2(0, 0)
+            };
+
+            rds.FillRectangle(0, 0, w, h, brush);
+        }
+
+        _maskCache[key] = cached;
+        return cached;
+    }
+
     private static CanvasRenderTarget GetTarget(CanvasDrawingSession clds, EdgePosition pos, int w, int h)
     {
         var key = (pos, w, h);
@@ -89,8 +154,16 @@ public static class PatternRenderer
                     rds.DrawImage(shader);
                 }
 
+                var mask = GetBoundaryMask(clds, pos, (int)Math.Ceiling(w), (int)Math.Ceiling(h));
+                using var composite = new CompositeEffect
+                {
+                    Mode = CanvasComposite.SourceIn
+                };
+                composite.Sources.Add(mask);
+                composite.Sources.Add(rt);
+
                 clds.FillRectangle(0, 0, w, h, Windows.UI.Color.FromArgb(0, 255, 255, 255));
-                clds.DrawImage(rt, 0f, 0f);
+                clds.DrawImage(composite, 0f, 0f);
             }
             else
             {

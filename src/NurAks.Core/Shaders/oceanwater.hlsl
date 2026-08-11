@@ -47,28 +47,41 @@ float noise(float2 p)
 }
 
 
-// Gerstner-style wave crest, 0..1 (1 at the crest).
-float waveCrest(float x, float phase)
+// Fractal Brownian motion, 2 octaves (open-ocean swell detail).
+float fbm(float2 p)
 {
-    return exp(sin(x + phase) - 1.0);
+    float value = 0.0;
+    float amp = 0.5;
+    float2 shift = float2(37.4, 91.7);
+
+    [unroll]
+    for (int i = 0; i < 2; i++)
+    {
+        value += amp * noise(p);
+        p = p * 2.1 + shift;
+        amp *= 0.5;
+    }
+    return value;
 }
 
 
 // ============================================================
-// Main
+// Wave Profile
 //
-// U = along the edge
-// V = distance from the edge
-//
-// Ocean-water edge:
-//   1. travelling wave crests (foam bands) that move along U
-//      and undulate in V
-//   2. the crest structure dominates; deep body is a soft
-//      background so the pattern never reads as a static glow
-//   3. fine caustic shimmer on top
-//   4. two-tone color: body takes the source color, foam
-//      brightens toward white
+// The wave's ACTUAL SHAPE: a travelling crest line along U that
+// undulates in V. v - waveY < 0 is the water mass (toward the
+// screen edge), v - waveY ~ 0 is the rolling crest.
 // ============================================================
+
+float waveY(float u, float t)
+{
+    float y = 0.48;
+    y += sin(u * frequency * 2.2 + t * 1.3) * 0.16 * amplitude;
+    y += sin(u * frequency * 4.5 + 1.3 - t * 1.7) * 0.085 * amplitude;
+    y += sin(u * frequency * 9.0 + 3.7 + t * 0.9) * 0.035 * amplitude;
+    return y;
+}
+
 
 float4 main(float4 pos : SV_POSITION) : SV_TARGET
 {
@@ -78,114 +91,55 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET
 
     float t = time * speed;
 
+    // Undulating crest line - the wave's silhouette.
+    float crestY = waveY(u, t);
+
+    // Signed distance from the crest. Negative = inside the water
+    // mass (between the screen edge and the crest), positive = air.
+    float waveDist = v - crestY;
+
+    // Water body fills from the screen edge up to the crest line.
+    float water = 1.0 - smoothstep(-0.02, 0.04, waveDist);
+
+    // White foam hugging the crest; brighter at the leading curl.
+    float curl = 0.5 + 0.5 * sin(u * frequency * 6.0 + t * 1.1);
+    float foam = exp(-pow(waveDist * 16.0, 2.0));
+    foam *= 0.25 + 0.75 * curl;
+
+    // Fine spray/glitter on the foam and wet face.
+    float sprayY = noise(float2(u * density * 2.5 + t * 0.6, v * 8.0 - t * 0.4));
+    float spray = pow(max(sprayY, 0.0), 8.0) * water * (0.18 + 0.5 * curl);
+
+    // Caustic shimmer inside the water mass near the surface.
+    float2 cp = float2(u * density * 1.6 + t * 0.12, v * 4.0 - t * 0.1);
+    float cx = 0.5 + 0.5 * sin(cp.x * 3.0 + 1.3 * sin(cp.y * 2.0 + t * 0.2));
+    float cy = 0.5 + 0.5 * sin(cp.y * 3.0 + 1.3 * sin(cp.x * 2.0 - t * 0.25));
+    float caustic = pow(cx * cy, 6.0);
+    caustic *= water * smoothstep(0.0, 0.5, 1.0 - waveDist) * 0.5;
 
     // ========================================================
-    // TRAVELLING WAVE FIELD
+    // COMBINE
     //
-    // Three octaves moving along U. The result drives both the
-    // foam bands (V undulation) and the brightness so the
-    // structure itself moves, not just the brightness.
+    // The wave shape is a water plane with a bright crest edge.
+    // Keep alpha light - translucency, not a solid fill.
     // ========================================================
 
-    float w1 = waveCrest(u * frequency * 3.0, -t * 1.0);
-    float w2 = waveCrest(u * frequency * 5.0 + 1.7, -t * 1.4);
-    float w3 = waveCrest(u * frequency * 8.0 + 4.1, -t * 0.9);
-
-    float waves = (w1 * 0.5 + w2 * 0.3 + w3 * 0.2) * amplitude;
-
-    // Normalized undulation: where the foam band sits in V.
-    float bandV = 0.35 + 0.45 * (0.5 + 0.5 * sin(u * frequency * 3.0 - t * 1.0));
-
-
-    // ========================================================
-    // FOAM BANDS
-    //
-    // Bright travelling strips that follow the wave. The band
-    // position in V oscillates, so it visibly rolls outward and
-    // inward rather than sitting as a static gradient.
-    // ========================================================
-
-    float band =
-        exp(-pow((v - bandV) * 7.0, 2.0));
-
-    float band2 =
-        exp(-pow((v - frac(bandV + 0.6)) * 9.0, 2.0)) * 0.6;
-
-    float foam =
-        band * (0.6 + 0.4 * waves) +
-        band2 * (0.4 + 0.3 * waves);
-
-
-    // ========================================================
-    // DEEP WATER BODY (soft background, not the main visual)
-    // ========================================================
-
-    float exponent = lerp(1.4, 3.0, saturate(falloff));
-    float edge = saturate(1.0 - v);
-    float deep = pow(edge, exponent) * 0.35;
-
-
-    // ========================================================
-    // CAUSTIC SHIMMER
-    // ========================================================
-
-    float shimmer =
-        noise(
-            float2(
-                u * density * 4.0 + t * 0.6,
-                v * 8.0 - t * 0.4
-            )
-        );
-
-    shimmer = pow(shimmer, 2.0) * 0.5;
-
-
-    // ========================================================
-    // COMBINE — structure dominates
-    // ========================================================
-
-    float glow =
-        foam * 1.5 +
-        deep +
-        shimmer;
-
-    glow *= 1.0 + waves * 0.6;
-
-
-    // ========================================================
-    // COLOR
-    //
-    // Two-tone: the body takes the source color, the foam
-    // brightens toward white for a wet break look.
-    // ========================================================
+    float glow = water * 0.16 + foam * 0.9 + spray + caustic * 0.6;
+    glow *= 0.8;
 
     float3 bodyColor = color.rgb;
+    float3 waterColor = lerp(bodyColor, float3(1.0, 1.0, 1.0), 0.35);
+    float3 foamColor = lerp(bodyColor, float3(1.0, 1.0, 1.0), 0.9);
 
-    float3 foamColor =
-        lerp(
-            bodyColor,
-            float3(1.0, 1.0, 1.0),
-            0.7
-        );
+    float3 rgb = lerp(bodyColor, waterColor, water * 0.5);
+    rgb = lerp(rgb, foamColor, saturate(foam * 1.4 + spray));
 
-    float3 rgb =
-        lerp(
-            bodyColor,
-            foamColor,
-            saturate(foam * 1.4)
-        );
+    // Fade so the pattern reaches alpha 0 at the inner zone
+    // boundary - never a hard-edged box.
+    float boundaryFade = pow(saturate(1.0 - v), 1.2);
 
-
-    // ========================================================
-    // EMISSION / ALPHA
-    // ========================================================
-
-    float emission =
-        saturate(glow * intensity);
-
-    float alpha =
-        saturate(glow * opacity);
-
+    float emission = saturate(glow * intensity * boundaryFade);
+    float alpha = saturate(glow * opacity * boundaryFade);
 
     return float4(
         rgb * emission,

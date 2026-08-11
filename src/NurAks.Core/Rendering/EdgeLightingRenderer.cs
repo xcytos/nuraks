@@ -111,11 +111,11 @@ public class EdgeLightingRenderer : IDisposable
             var zone = EdgeGeometry.GetEdgeZone(position, rect, totalExtent);
 
             using var patternOutput = PatternRenderer.Render(ds, ActivePattern, rect, position, ctx);
-            EdgeRenderer.DrawStyled(ds, rect, position, blurRadius, softness, falloff, blendMode, (d, r, p) =>
+            ds.Blend = CanvasBlend.SourceOver;
+            using (var layer = ds.CreateLayer(1f, new Windows.Foundation.Rect(zone.X, zone.Y, zone.Width, zone.Height)))
             {
-                using var layer = d.CreateLayer(1f, new Windows.Foundation.Rect(zone.X, zone.Y, zone.Width, zone.Height));
-                d.DrawImage(patternOutput, new System.Numerics.Vector2(zone.X, zone.Y));
-            });
+                ds.DrawImage(patternOutput, new System.Numerics.Vector2(zone.X, zone.Y));
+            }
             return;
         }
 

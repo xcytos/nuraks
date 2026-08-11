@@ -90,7 +90,7 @@ float2 curlNoise(float2 p)
 
 
 // ============================================================
-// Vortices
+// Vortices (three, slow majestic swirls)
 // ============================================================
 
 float2 vortexCenter(int index, float t)
@@ -99,11 +99,11 @@ float2 vortexCenter(int index, float t)
 
     float u =
         0.2 +
-        0.6 * (0.5 + 0.5 * sin(t * 0.12 + phase * 1.7));
+        0.6 * (0.5 + 0.5 * sin(t * 0.16 + phase * 1.7));
 
     float v =
         0.15 +
-        0.25 * (0.5 + 0.5 * noise(float2(t * 0.07 + phase, float(index))));
+        0.3 * (0.5 + 0.5 * noise(float2(t * 0.12 + phase, float(index))));
 
     return float2(u, v);
 }
@@ -122,7 +122,7 @@ float2 vortexField(float2 p, float t)
 
         float2 tangent = float2(-delta.y, delta.x);
 
-        float falloff = exp(-dist * dist * 18.0);
+        float falloff = exp(-dist * dist * 26.0);
 
         acc += tangent * falloff;
     }
@@ -141,26 +141,34 @@ float2 flowField(float2 p, float t)
 {
     float2 outward = float2(0.0, 1.0) * 0.5;
 
-    float2 curl = curlNoise(p * 1.3 + t * 0.05) * 0.35 * turbulence;
+    float2 curl = curlNoise(p * 1.2 + t * 0.09) * 0.55 * turbulence;
 
-    float2 vortex = vortexField(p, t) * 0.18 * vortexStrength;
+    float2 vortex = vortexField(p, t) * 0.30 * vortexStrength;
 
     return outward + curl + vortex;
 }
 
 
 // ============================================================
-// Domain Warping
+// Domain Warping (the "molten marble" material)
+//
+// Two nested warps of fbm produce the liquid-metal stretching
+// that makes the fluid read as a material, not smoke.
 // ============================================================
 
 float2 warpP(float2 p, float t)
 {
     float2 q = float2(
-        fbm(p * 1.0 + float2(0.0, t * 0.06)),
-        fbm(p * 1.0 + float2(5.2, t * 0.05))
+        fbm(p * 1.0 + float2(0.0, t * 0.12)),
+        fbm(p * 1.0 + float2(5.2, t * 0.10))
     );
 
-    return p + q * distortion * 0.6;
+    float2 r = float2(
+        fbm(p + 2.5 * q + float2(1.7, t * 0.14)),
+        fbm(p + 2.5 * q + float2(8.3, t * 0.11))
+    );
+
+    return p + (r - 0.5) * distortion * 2.0;
 }
 
 
@@ -170,7 +178,7 @@ float2 warpP(float2 p, float t)
 
 float2 advect(float2 p, float t)
 {
-    float step = 0.06 * flowSpeed;
+    float step = 0.10 * flowSpeed;
 
     float2 v1 = flowField(p, t);
     float2 p1 = p - v1 * step;
@@ -183,21 +191,21 @@ float2 advect(float2 p, float t)
 
 
 // ============================================================
-// Fluid Density
+// Fluid Density (nested domain warps = liquid metal stretch)
 // ============================================================
 
 float fluidField(float2 p, float t)
 {
     float2 wp = warpP(p, t);
 
-    float large = fbm(wp * scale * 1.0 + float2(t * 0.04, 0.0));
-    float medium = fbm(wp * scale * 2.0 + float2(3.1, t * 0.03));
-    float fine = fbm(wp * scale * 4.0 + float2(7.7, -t * 0.02));
+    float large = fbm(wp * scale * 1.0 + float2(t * 0.08, 0.0));
+    float medium = fbm(wp * scale * 2.0 + float2(3.1, t * 0.07));
+    float fine = fbm(wp * scale * 4.0 + float2(7.7, -t * 0.06));
 
     return
-        large * 0.55 +
-        medium * 0.30 +
-        fine * 0.15;
+        large * 0.5 +
+        medium * 0.32 +
+        fine * 0.18;
 }
 
 
@@ -207,10 +215,12 @@ float fluidField(float2 p, float t)
 // U = along the edge
 // V = away from the edge (origin of the fluid)
 //
-// The procedural structure carries the visual. A soft
-// dissipation only fades it near the outer boundary so the
-// field reads as flowing smoke/ink rather than a static
-// edge-emission gradient.
+// Materialistic liquid-metal:
+//   1. heavily domain-warped fbm -> stretched marble-like veins
+//   2. ridged filaments with glossy specular highlights on the
+//      streak edges (polished metal look)
+//   3. slow swirling vortex cores that stretch the material
+// Motion is fluid, not frantic; structure carries the material.
 // ============================================================
 
 float4 main(float4 pos : SV_POSITION) : SV_TARGET
@@ -219,7 +229,7 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET
     float u = saturate(uvSwap > 0.5 ? uv.y : uv.x);
     float v = saturate(uvSwap > 0.5 ? uv.x : uv.y);
 
-    float t = time;
+    float t = time * flowSpeed;
 
     float2 P = float2(u, v);
 
@@ -233,49 +243,88 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET
 
 
     // ========================================================
-    // Density field → coherent streams via thresholding
+    // MARBLE DENSITY FIELD
     // ========================================================
 
     float field = fluidField(PA, t);
 
-    // Wide soft threshold so structure survives and streams
-    // form, rather than the whole field becoming uniform fog.
+    // Ridged banding -> thin bright veins inside the flow.
+    float veins =
+        pow(
+            abs(2.0 * frac(field * 2.0) - 1.0),
+            3.0
+        ) * 0.8;
+
+
+    // ========================================================
+    // GLOSSY FILAMENTS
+    //
+    // Streak highlight: bright where the density changes fastest
+    // along V (the polished edge of each vein). Reads as a
+    // metallic specular rather than flat glow.
+    // ========================================================
+
+    float fieldV = fluidField(PA + float2(0.0, 0.015), t);
+    float gloss = saturate(1.0 - abs(fieldV - field) * 12.0);
+    gloss = pow(gloss, 2.0) * 0.9;
+
+
+    // ========================================================
+    // SHAPING (soft threshold keeps veins, kills fog)
+    // ========================================================
+
     float shaped =
         smoothstep(
-            lerp(0.30, 0.42, density),
-            lerp(0.55, 0.68, density),
+            0.34,
+            0.58,
             field
         );
 
-    shaped = pow(shaped, 1.3);
+    shaped = pow(shaped, 2.0) * (0.4 + 0.3 * veins);
+
+
+    // ========================================================
+    // VORTEX CORES
+    // ========================================================
+
+    float vortexGlow = 0.0;
+
+    [unroll]
+    for (int i = 0; i < 3; i++)
+    {
+        float2 c = vortexCenter(i, t);
+        vortexGlow += exp(-length(P - c) * 7.0) * 0.5;
+    }
 
 
     // ========================================================
     // Edge bias + gentle dissipation
-    //
-    // The fluid originates at V=0 but the mask is subtle so the
-    // structure remains visible all the way to the boundary.
     // ========================================================
 
     float sourceBias =
-        lerp(1.0, 1.6, exp(-v * (2.0 + density * 2.0)));
+        lerp(0.75, 1.0, exp(-v * (2.0 + density * 2.0)));
 
     float fade =
-        lerp(
-            1.0,
-            pow(saturate(1.0 - v), lerp(0.8, 1.6, saturate(falloff))),
-            0.55
+        pow(
+            saturate(1.0 - v),
+            lerp(1.0, 1.8, saturate(falloff))
         );
 
-    float fluid = shaped * sourceBias * fade;
+    float fluid = (shaped * 0.5 + gloss * 0.7 + veins * 0.4 + vortexGlow * 0.2) * sourceBias * fade;
+
+    fluid *= 0.6;
 
 
     // ========================================================
-    // Brightness shaping
+    // BRIGHTNESS SHAPING
     // ========================================================
 
     float emission = saturate(fluid * intensity);
     float alpha = saturate(fluid * opacity);
+
+    float boundaryFade = pow(saturate(1.0 - v), 1.2);
+    emission *= boundaryFade;
+    alpha *= boundaryFade;
 
 
     // ========================================================
