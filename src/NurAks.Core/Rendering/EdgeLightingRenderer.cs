@@ -110,6 +110,33 @@ public class EdgeLightingRenderer : IDisposable
             float totalExtent = ctx.TotalExtent;
             var zone = EdgeGeometry.GetEdgeZone(position, rect, totalExtent);
 
+            // Outward offset: expand the zone toward/past the physical screen
+            // edge so the near-edge pattern content is pushed off-display
+            // (positive offset = pattern moves outward, away from screen center).
+            float offset = config.Offset;
+            if (offset > 0)
+            {
+                switch (position)
+                {
+                    case EdgePosition.Top:
+                        zone.Y -= offset;
+                        zone.Height += offset;
+                        break;
+                    case EdgePosition.Bottom:
+                        zone.Y += offset;
+                        zone.Height += offset;
+                        break;
+                    case EdgePosition.Left:
+                        zone.X -= offset;
+                        zone.Width += offset;
+                        break;
+                    case EdgePosition.Right:
+                        zone.X += offset;
+                        zone.Width += offset;
+                        break;
+                }
+            }
+
             using var patternOutput = PatternRenderer.Render(ds, ActivePattern, rect, position, ctx);
             ds.Blend = CanvasBlend.SourceOver;
             using (var layer = ds.CreateLayer(1f, new Windows.Foundation.Rect(zone.X, zone.Y, zone.Width, zone.Height)))
@@ -206,6 +233,10 @@ public class EdgeConfigState
     public AnimationType Animation { get; set; } = AnimationType.Static;
     public float AnimationSpeed { get; set; } = 1.0f;
     public int AnimationIntensity { get; set; } = 50;
+
+    /// <summary>Distance to push the rendered pattern outward past the physical
+    /// screen edge in pixels (0-100, 0 = flush with the edge).</summary>
+    public int Offset { get; set; } = 0;
 
     public float GetOpacityFloat() => Opacity / 100f;
 

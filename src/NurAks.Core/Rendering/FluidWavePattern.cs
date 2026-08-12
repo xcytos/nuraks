@@ -19,6 +19,7 @@ float flowSpeed;
 float turbulence;
 float distortion;
 float vortexStrength;
+float confinement;
 float density;
 float scale;
 
@@ -39,7 +40,7 @@ float fbm(float2 p)
     float amp = 0.5;
     float2 shift = float2(100.0, 100.0);
     [unroll]
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < 2; i++)
     {
         value += amp * noise(p);
         p = p * 2.02 + shift;
@@ -82,12 +83,43 @@ float2 vortexField(float2 p, float t)
     return acc;
 }
 
-float2 flowField(float2 p, float t)
+float2 baseFlow(float2 p, float t)
 {
     float2 outward = float2(0.0, 1.0) * 0.5;
     float2 curl = curlNoise(p * 1.2 + t * 0.09) * 0.55 * turbulence;
     float2 vortex = vortexField(p, t) * 0.30 * vortexStrength;
     return outward + curl + vortex;
+}
+
+float vorticity(float2 p, float t)
+{
+    float eps = 0.05;
+    float2 vRight = baseFlow(p + float2(eps, 0.0), t);
+    float2 vLeft = baseFlow(p - float2(eps, 0.0), t);
+    float2 vUp = baseFlow(p + float2(0.0, eps), t);
+    float2 vDown = baseFlow(p - float2(0.0, eps), t);
+    return (vRight.y - vLeft.y) / (2.0 * eps) - (vUp.x - vDown.x) / (2.0 * eps);
+}
+
+float2 confinementForce(float2 p, float t)
+{
+    float eps = 0.05;
+    float w = vorticity(p, t);
+    float wRight = vorticity(p + float2(eps, 0.0), t);
+    float wLeft = vorticity(p - float2(eps, 0.0), t);
+    float wUp = vorticity(p + float2(0.0, eps), t);
+    float wDown = vorticity(p - float2(0.0, eps), t);
+    float2 gradW = float2(wRight - wLeft, wUp - wDown) / (2.0 * eps);
+    float gradLen = length(gradW);
+    if (gradLen < 1e-4)
+        return float2(0.0, 0.0);
+    float2 n = gradW / gradLen;
+    return float2(n.y * w, -n.x * w) * confinement;
+}
+
+float2 flowField(float2 p, float t)
+{
+    return baseFlow(p, t) + confinementForce(p, t);
 }
 
 float2 warpP(float2 p, float t)
@@ -113,13 +145,24 @@ float2 advect(float2 p, float t)
     return p2;
 }
 
-float fluidField(float2 p, float t)
+float swirlAt(float2 p, float t)
 {
-    float2 wp = warpP(p, t);
-    float large = fbm(wp * scale * 1.0 + float2(t * 0.08, 0.0));
-    float medium = fbm(wp * scale * 2.0 + float2(3.1, t * 0.07));
-    float fine = fbm(wp * scale * 4.0 + float2(7.7, -t * 0.06));
-    return large * 0.5 + medium * 0.32 + fine * 0.18;
+    float swirl = 0.0;
+    [unroll]
+    for (int i = 0; i < 3; i++)
+    {
+        float2 c = vortexCenter(i, t);
+        float2 delta = p - c;
+        float ang = atan2(delta.y, delta.x);
+        float rad = length(delta);
+        float arms = 0.5 + 0.5 * sin(ang * 3.0 + rad * 5.0 - t * 0.9);
+        float rings = 0.5 + 0.5 * sin(rad * 16.0 - t * 1.3);
+        float2 tangent = float2(-delta.y, delta.x);
+        float streak = noise(tangent * scale * 2.0 + float2(t * 0.35, 0.0) + float(i) * 7.3);
+        float env = exp(-rad * rad * 6.0);
+        swirl += (arms * 0.5 + rings * 0.3 + streak * 0.4) * env;
+    }
+    return saturate(swirl);
 }
 
 float4 main(float4 pos : SV_POSITION) : SV_TARGET
@@ -134,38 +177,41 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET
     float2 PA = advect(P, t);
     PA = warpP(PA, t);
 
-    float field = fluidField(PA, t);
+    float vort = vorticity(P, t);
+    float churn = saturate(abs(vort) * 4.0);
 
-    float veins = pow(abs(2.0 * frac(field * 2.0) - 1.0), 3.0) * 0.8;
+    float swirl = swirlAt(PA, t);
 
-    float fieldV = fluidField(PA + float2(0.0, 0.015), t);
-    float gloss = saturate(1.0 - abs(fieldV - field) * 12.0);
-    gloss = pow(gloss, 2.0) * 0.9;
+    float veins = pow(abs(2.0 * frac(swirl * 3.0 + churn * 1.5) - 1.0), 3.0) * (0.8 + churn * 0.6);
 
-    float shaped = smoothstep(0.34, 0.58, field);
-    shaped = pow(shaped, 2.0) * (0.4 + 0.3 * veins);
+    float swirlV = swirlAt(PA + float2(0.02, 0.0), t);
+    float gloss = saturate(1.0 - abs(swirlV - swirl) * 8.0);
+    gloss = pow(gloss, 2.0) * (0.9 + churn * 0.7);
 
-    float vortexGlow = 0.0;
+    float env = 0.0;
     [unroll]
-    for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 3; j++)
     {
-        float2 c = vortexCenter(i, t);
-        vortexGlow += exp(-length(P - c) * 7.0) * 0.5;
+        env += exp(-length(P - vortexCenter(j, t)) * 6.0);
     }
+    env = saturate(env);
 
-    float sourceBias = lerp(0.75, 1.0, exp(-v * (2.0 + density * 2.0)));
-    float fade = pow(saturate(1.0 - v), lerp(1.0, 1.8, saturate(falloff)));
-    float fluid = (shaped * 0.5 + gloss * 0.7 + veins * 0.4 + vortexGlow * 0.2) * sourceBias * fade;
-    fluid *= 0.6;
+    float shaped = smoothstep(0.10, 0.35, swirl) * env;
+    shaped = pow(shaped, 1.5) * (0.4 + 0.3 * veins);
 
-    float emission = saturate(fluid * intensity);
-    float alpha = saturate(fluid * opacity);
+    float sourceBias = lerp(0.85, 1.15, exp(-v * (2.0 + density * 2.0)));
 
-    float boundaryFade = pow(saturate(1.0 - v), 1.2);
-    emission *= boundaryFade;
-    alpha *= boundaryFade;
+    float boundaryFade = pow(saturate(1.0 - v), 0.7 + saturate(falloff) * 1.5);
 
-    return float4(color.rgb * emission, alpha);
+    float fluid = (shaped * 1.0 + gloss * 1.3 + veins * 0.9) * sourceBias;
+
+    float emission = saturate(fluid * intensity * boundaryFade);
+    float alpha = saturate(fluid * opacity * boundaryFade);
+
+    float3 rgb = color.rgb * (0.75 + 0.35 * saturate(gloss + veins * 0.5));
+    rgb = lerp(rgb, float3(1.0, 1.0, 1.0), saturate(gloss * 0.5 + veins * 0.2));
+
+    return float4(rgb * emission, alpha);
 }
 ";
 
@@ -181,6 +227,7 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET
             ["turbulence"] = 0.9f,
             ["distortion"] = 0.8f,
             ["vortexStrength"] = 0.8f,
+            ["confinement"] = 0.6f,
             ["density"] = 0.6f,
             ["scale"] = 1.2f,
             ["falloff"] = falloffNorm,

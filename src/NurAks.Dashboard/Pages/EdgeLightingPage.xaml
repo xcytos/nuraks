@@ -124,6 +124,7 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="60"/>
@@ -155,6 +156,11 @@
                             <Slider Grid.Row="4" Grid.Column="1" x:Name="BlurRadiusSlider" Minimum="0" Maximum="100" Value="0"
                                     ValueChanged="BlurRadiusSlider_ValueChanged"/>
                             <TextBlock Grid.Row="4" Grid.Column="2" x:Name="BlurRadiusText" Text="0" Opacity="0.5" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11"/>
+
+                            <TextBlock Grid.Row="5" Grid.Column="0" Text="Offset" Opacity="0.7" VerticalAlignment="Center" FontSize="12"/>
+                            <Slider Grid.Row="5" Grid.Column="1" x:Name="OffsetSlider" Minimum="0" Maximum="100" Value="0"
+                                    ValueChanged="OffsetSlider_ValueChanged"/>
+                            <TextBlock Grid.Row="5" Grid.Column="2" x:Name="OffsetText" Text="0" Opacity="0.5" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11"/>
                         </Grid>
                     </Border>
 

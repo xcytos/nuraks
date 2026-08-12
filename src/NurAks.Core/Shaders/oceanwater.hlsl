@@ -124,22 +124,31 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET
     // Keep alpha light - translucency, not a solid fill.
     // ========================================================
 
-    float glow = water * 0.16 + foam * 0.9 + spray + caustic * 0.6;
-    glow *= 0.8;
+    float glow = water * 0.85 + foam * 1.4 + spray * 1.3 + caustic * 1.4;
+    glow *= 1.0;
 
     float3 bodyColor = color.rgb;
-    float3 waterColor = lerp(bodyColor, float3(1.0, 1.0, 1.0), 0.35);
-    float3 foamColor = lerp(bodyColor, float3(1.0, 1.0, 1.0), 0.9);
 
-    float3 rgb = lerp(bodyColor, waterColor, water * 0.5);
-    rgb = lerp(rgb, foamColor, saturate(foam * 1.4 + spray));
+    // Keep the chosen hue dominant; white is only a thin accent on
+    // caustic lines and foam crests, so the pattern reads in color.
+    float3 waterColor = lerp(bodyColor, float3(1.0, 1.0, 1.0), 0.10);
+    float3 causticColor = lerp(bodyColor, float3(1.0, 1.0, 1.0), 0.30);
+    float3 foamColor = lerp(bodyColor, float3(1.0, 1.0, 1.0), 0.55);
+
+    float3 rgb = lerp(bodyColor, waterColor, water);
+    rgb = lerp(rgb, causticColor, saturate(caustic * 0.9));
+    rgb = lerp(rgb, foamColor, saturate(foam * 0.9 + spray * 0.8));
 
     // Fade so the pattern reaches alpha 0 at the inner zone
-    // boundary - never a hard-edged box.
-    float boundaryFade = pow(saturate(1.0 - v), 1.2);
+    // boundary - never a hard-edged box. Falloff strengthens the
+    // exponent so a wider falloff pulls the fade inward.
+    float boundaryFade = pow(saturate(1.0 - v), 0.7 + saturate(falloff) * 1.5);
 
     float emission = saturate(glow * intensity * boundaryFade);
     float alpha = saturate(glow * opacity * boundaryFade);
+
+    // Luminance floor so the water body never falls into near-black.
+    emission = max(emission, water * 0.5 * intensity * boundaryFade);
 
     return float4(
         rgb * emission,

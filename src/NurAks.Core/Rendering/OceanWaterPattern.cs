@@ -82,20 +82,24 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET
     float caustic = pow(cx * cy, 6.0);
     caustic *= water * smoothstep(0.0, 0.5, 1.0 - waveDist) * 0.5;
 
-    float glow = water * 0.16 + foam * 0.9 + spray + caustic * 0.6;
-    glow *= 0.8;
+    float glow = water * 0.85 + foam * 1.4 + spray * 1.3 + caustic * 1.4;
+    glow *= 1.0;
 
     float3 bodyColor = color.rgb;
-    float3 waterColor = lerp(bodyColor, float3(1.0, 1.0, 1.0), 0.35);
-    float3 foamColor = lerp(bodyColor, float3(1.0, 1.0, 1.0), 0.9);
+    float3 waterColor = lerp(bodyColor, float3(1.0, 1.0, 1.0), 0.10);
+    float3 causticColor = lerp(bodyColor, float3(1.0, 1.0, 1.0), 0.30);
+    float3 foamColor = lerp(bodyColor, float3(1.0, 1.0, 1.0), 0.55);
 
-    float3 rgb = lerp(bodyColor, waterColor, water * 0.5);
-    rgb = lerp(rgb, foamColor, saturate(foam * 1.4 + spray));
+    float3 rgb = lerp(bodyColor, waterColor, water);
+    rgb = lerp(rgb, causticColor, saturate(caustic * 0.9));
+    rgb = lerp(rgb, foamColor, saturate(foam * 0.9 + spray * 0.8));
 
-    float boundaryFade = pow(saturate(1.0 - v), 1.2);
+    float boundaryFade = pow(saturate(1.0 - v), 0.7 + saturate(falloff) * 1.5);
 
     float emission = saturate(glow * intensity * boundaryFade);
     float alpha = saturate(glow * opacity * boundaryFade);
+
+    emission = max(emission, water * 0.5 * intensity * boundaryFade);
 
     return float4(rgb * emission, alpha);
 }

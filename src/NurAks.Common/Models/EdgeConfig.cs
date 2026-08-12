@@ -43,6 +43,11 @@ public class EdgeConfig
     /// <summary>Gaussian blur radius in pixels (0-100).</summary>
     public int BlurRadius { get; set; } = 0;
 
+    /// <summary>Distance to push the rendered pattern outward past the physical
+    /// screen edge in pixels (0-100, 0 = flush with the edge). A positive value
+    /// moves the near-edge pattern content off-display.</summary>
+    public int Offset { get; set; } = 0;
+
     /// <summary>Compositing blend mode for this edge.</summary>
     public Enums.BlendMode BlendMode { get; set; } = Enums.BlendMode.Normal;
 

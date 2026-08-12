@@ -29,18 +29,22 @@ public static class PatternRenderer
     // Cached per-edge mask targets containing the perpendicular boundary fade
     // gradient, composited over the pattern via CanvasComposite.SourceIn.
     // Keyed identically to _targetCache so every edge gets its own mask size.
+    // Static caches are bounded: stale entries (size/edge changes) are disposed
+    // and cleared once the cache grows past a cap so leaked targets can't grow
+    // unbounded across window/DPI changes.
     private static readonly Dictionary<(EdgePosition, int, int), CanvasRenderTarget> _maskCache = new();
+    private const int MaxCachedTargets = 32;
 
     // Perpendicular falloff stops. The pattern fades from the physical screen
     // edge (v=0) inward, and must reach alpha 0 at the inner zone boundary so it
-    // never renders as a hard-edged box. Alpha is kept low so the pattern reads
-    // as light, not a solid color fill.
+    // never renders as a hard-edged box. Alpha is held strong near the edge so
+    // the pattern stays visible, then fades to 0 well before the inner edge.
     private static readonly CanvasGradientStop[] BoundaryFadeStops =
     {
-        new(0.00f, Color.FromArgb(110, 255, 255, 255)),
-        new(0.25f, Color.FromArgb(80, 255, 255, 255)),
-        new(0.50f, Color.FromArgb(40, 255, 255, 255)),
-        new(0.75f, Color.FromArgb(12, 255, 255, 255)),
+        new(0.00f, Color.FromArgb(235, 255, 255, 255)),
+        new(0.30f, Color.FromArgb(180, 255, 255, 255)),
+        new(0.55f, Color.FromArgb(90, 255, 255, 255)),
+        new(0.80f, Color.FromArgb(25, 255, 255, 255)),
         new(1.00f, Color.FromArgb(0, 255, 255, 255))
     };
 
@@ -59,7 +63,7 @@ public static class PatternRenderer
         if (_maskCache.TryGetValue(key, out var cached) && cached != null)
             return cached;
 
-        cached?.Dispose();
+        TrimCache(_maskCache);
         cached = new CanvasRenderTarget(clds, w, h);
         using (var rds = cached.CreateDrawingSession())
         {
@@ -97,10 +101,26 @@ public static class PatternRenderer
         if (_targetCache.TryGetValue(key, out var cached) && cached != null)
             return cached;
 
-        cached?.Dispose();
+        TrimCache(_targetCache);
         cached = new CanvasRenderTarget(clds, w, h);
         _targetCache[key] = cached;
         return cached;
+    }
+
+    /// <summary>
+    /// Keep the static target caches bounded: when they grow past the cap,
+    /// dispose every cached target and reset. Targets are device-bound Win2D
+    /// resources, so unbounded growth across window/DPI/thickness changes would
+    /// leak GPU memory.
+    /// </summary>
+    private static void TrimCache(Dictionary<(EdgePosition, int, int), CanvasRenderTarget> cache)
+    {
+        if (cache.Count < MaxCachedTargets)
+            return;
+
+        foreach (var kv in cache)
+            kv.Value?.Dispose();
+        cache.Clear();
     }
 
     /// <summary>

@@ -61,6 +61,7 @@ public class EdgeLightingController : IDisposable
         state.Animation = edge.Animation;
         state.AnimationSpeed = edge.AnimationSpeed;
         state.AnimationIntensity = edge.AnimationIntensity;
+        state.Offset = edge.Offset;
     }
 
     /// <summary>Set specific edge properties.</summary>

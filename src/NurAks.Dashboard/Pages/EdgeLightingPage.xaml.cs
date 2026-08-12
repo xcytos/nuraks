@@ -181,6 +181,10 @@ public sealed partial class EdgeLightingPage : Page
             BlurRadiusText.Text = first.BlurRadius.ToString();
         }
 
+        // Offset is per-edge and always shown (applies regardless of pattern).
+        OffsetSlider.Value = first.Offset;
+        OffsetText.Text = first.Offset.ToString();
+
         BlendModeComboBox.SelectedIndex = first.BlendMode switch
         {
             BlendMode.Multiply => 1,
@@ -335,6 +339,16 @@ public sealed partial class EdgeLightingPage : Page
             edge.BlurRadius = value;
         BlurRadiusText.Text = value.ToString();
         ViewModel.SaveActivePatternPreset();
+        ViewModel.ApplyConfig();
+    }
+
+    private void OffsetSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_loading || _currentEdges.Count == 0) return;
+        int value = (int)e.NewValue;
+        foreach (var edge in _currentEdges)
+            edge.Offset = value;
+        OffsetText.Text = value.ToString();
         ViewModel.ApplyConfig();
     }
 
