@@ -72,7 +72,8 @@ public class AppManager : IDisposable
     public void SetAutoStart(bool enabled)
     {
         const string appName = "NurAks";
-        const string exePath = "C:\\NurAks\\NurAks.Dashboard.exe";
+        string exePath = System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName
+            ?? throw new InvalidOperationException("Unable to determine executable path");
 
         try
         {
@@ -87,7 +88,10 @@ public class AppManager : IDisposable
                     key.DeleteValue(appName, false);
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"SetAutoStart failed: {ex.Message}");
+        }
     }
 
     /// <summary>Check if auto-start is enabled.</summary>

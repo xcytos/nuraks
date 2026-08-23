@@ -51,6 +51,9 @@ internal static class Win32Ex
     public static extern bool DeleteObject(IntPtr hObject);
 
     [DllImport("gdi32.dll")]
+    public static extern int GetDeviceCaps(IntPtr hdc, int nIndex);
+
+    [DllImport("gdi32.dll")]
     public static extern IntPtr SelectObject(IntPtr hdc, IntPtr hgdiobj);
 
     [DllImport("gdi32.dll", SetLastError = true)]

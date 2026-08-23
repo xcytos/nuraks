@@ -41,7 +41,7 @@ public static class EdgeGeometry
                 Width = thickness,
                 Height = screenHeight
             },
-            _ => default
+            _ => throw new ArgumentOutOfRangeException(nameof(edge), $"Unknown edge position: {edge}")
         };
     }
 
@@ -91,6 +91,8 @@ public static class EdgeGeometry
     }
 
     /// <summary>Scale edge rect by DPI factor.</summary>
+    // Note: Scale transforms both position and size for DPI scaling.
+    // Caller should offset separately if needed.
     public static EdgeRect Scale(EdgeRect rect, float scale)
     {
         return new EdgeRect

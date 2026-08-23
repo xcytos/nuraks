@@ -11,7 +11,6 @@ namespace NurAks.Core.Rendering;
 
 public class EdgeRenderer : IDisposable
 {
-    private bool _disposed;
 
     public void DrawSolid(CanvasDrawingSession ds, EdgeRect edge, EdgePosition pos, Color color, float opacity, float thickness,
         int falloff, int softness, int blurRadius, BlendMode blendMode)
@@ -150,6 +149,7 @@ public class EdgeRenderer : IDisposable
 
     internal static float Remap(int value, int inMin, int inMax, float outMin, float outMax)
     {
+        if (Math.Abs(inMax - inMin) < 1e-9) return outMin;
         return outMin + (value - inMin) / (float)(inMax - inMin) * (outMax - outMin);
     }
 
@@ -269,19 +269,8 @@ public class EdgeRenderer : IDisposable
 
     public void Dispose()
     {
-        Dispose(true);
         GC.SuppressFinalize(this);
     }
-
-    protected virtual void Dispose(bool disposing)
-    {
-        if (!_disposed)
-        {
-            _disposed = true;
-        }
-    }
-
-    ~EdgeRenderer() => Dispose(false);
 }
 
 public struct EdgeRect

@@ -17,9 +17,10 @@ public class EdgeLightingRenderer : IDisposable
     private readonly PatternRegistry _patternRegistry;
     private float _totalTime;
     private bool _disposed;
+    private volatile IPattern? _activePattern;
 
     /// <summary>Optional procedural pattern; when set, replaces the traditional style switch.</summary>
-    public IPattern? ActivePattern { get; set; }
+    public IPattern? ActivePattern { get => _activePattern; set => _activePattern = value; }
 
     public PatternRegistry PatternRegistry => _patternRegistry;
 
@@ -35,10 +36,21 @@ public class EdgeLightingRenderer : IDisposable
     {
         _totalTime += elapsedMs * 0.001f;
 
-        foreach (var edge in state.Edges.Where(e => e.Value.IsEnabled))
+        var activeEdgeIds = new HashSet<string>();
+        foreach (var kv in state.Edges)
         {
-            var edgeConfig = edge.Value;
-            if (!Enum.TryParse<EdgePosition>(edge.Key, out var edgePosition))
+            if (kv.Value.IsEnabled)
+                activeEdgeIds.Add(kv.Key);
+        }
+        _animationEngine.PurgeInactiveEdges(activeEdgeIds);
+
+        foreach (var kv in state.Edges)
+        {
+            if (!kv.Value.IsEnabled) continue;
+
+            var edgeKey = kv.Key;
+            var edgeConfig = kv.Value;
+            if (!Enum.TryParse<EdgePosition>(edgeKey, out var edgePosition))
                 continue;
 
             var edgeRect = EdgeGeometry.GetEdgeRect(
@@ -49,7 +61,15 @@ public class EdgeLightingRenderer : IDisposable
 
             var frame = _animationEngine.Update(edgeConfig.EdgeId, edgeConfig.GetAnimationConfig(), elapsedMs);
             var color = GetEdgeColor(edgeConfig, frame);
-            var gradient = state.Gradients.FirstOrDefault(g => g.Id == edgeConfig.GradientId);
+            GradientConfig? gradient = null;
+            for (int i = 0; i < state.Gradients.Count; i++)
+            {
+                if (state.Gradients[i].Id == edgeConfig.GradientId)
+                {
+                    gradient = state.Gradients[i];
+                    break;
+                }
+            }
             var opacity = Math.Clamp(edgeConfig.GetOpacityFloat() * frame.OpacityFactor, 0f, 1f);
 
             if (state.HcrEnabled && state.HardwareTheme != null)

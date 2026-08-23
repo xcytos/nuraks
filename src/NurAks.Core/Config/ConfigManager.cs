@@ -19,6 +19,7 @@ public class ConfigManager : IDisposable
     private AppConfig _config;
     private FileSystemWatcher? _watcher;
     private bool _disposed;
+    private bool _loading;
 
     public AppConfig Config => _config;
 
@@ -47,8 +48,9 @@ public class ConfigManager : IDisposable
                 Save();
             }
         }
-        catch
+        catch (Exception ex)
         {
+            System.Diagnostics.Debug.WriteLine($"Config load failed: {ex.Message}");
             _config = new AppConfig();
         }
 
@@ -95,8 +97,17 @@ public class ConfigManager : IDisposable
         {
             if (e.ChangeType == WatcherChangeTypes.Changed)
             {
-                Load();
-                onChanged?.Invoke();
+                if (_loading) return;
+                _loading = true;
+                try
+                {
+                    Load();
+                    onChanged?.Invoke();
+                }
+                finally
+                {
+                    _loading = false;
+                }
             }
         };
 

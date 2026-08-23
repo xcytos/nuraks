@@ -3,6 +3,7 @@ using Microsoft.Graphics.Canvas.Brushes;
 using Microsoft.Graphics.Canvas.Effects;
 using NurAks.Common.Enums;
 using NurAks.Common.Interfaces;
+using System.Collections.Concurrent;
 using System.Numerics;
 using Color = Windows.UI.Color;
 
@@ -17,14 +18,14 @@ namespace NurAks.Core.Rendering;
 /// </summary>
 public static class PatternRenderer
 {
-    private static readonly Dictionary<string, PixelShaderEffect> _shaderCache = new();
+    private static readonly ConcurrentDictionary<string, PixelShaderEffect> _shaderCache = new();
 
     // Keyed by edge position + size so every edge gets its own target. Win2D
     // command lists hold a reference to images drawn into them (playback happens
     // when the parent session flushes). Sharing one target between edges with
     // equal dimensions (Top/Bottom, Left/Right) would make each edge play back
     // the last edge's content.
-    private static readonly Dictionary<(EdgePosition, int, int), CanvasRenderTarget> _targetCache = new();
+    private static readonly ConcurrentDictionary<(EdgePosition, int, int), CanvasRenderTarget> _targetCache = new();
 
     // Cached per-edge mask targets containing the perpendicular boundary fade
     // gradient, composited over the pattern via CanvasComposite.SourceIn.
@@ -32,7 +33,7 @@ public static class PatternRenderer
     // Static caches are bounded: stale entries (size/edge changes) are disposed
     // and cleared once the cache grows past a cap so leaked targets can't grow
     // unbounded across window/DPI changes.
-    private static readonly Dictionary<(EdgePosition, int, int), CanvasRenderTarget> _maskCache = new();
+    private static readonly ConcurrentDictionary<(EdgePosition, int, int), CanvasRenderTarget> _maskCache = new();
     private const int MaxCachedTargets = 32;
 
     // Perpendicular falloff stops. The pattern fades from the physical screen
@@ -102,6 +103,7 @@ public static class PatternRenderer
             return cached;
 
         TrimCache(_targetCache);
+        TrimShaderCache();
         cached = new CanvasRenderTarget(clds, w, h);
         _targetCache[key] = cached;
         return cached;
@@ -113,7 +115,7 @@ public static class PatternRenderer
     /// resources, so unbounded growth across window/DPI/thickness changes would
     /// leak GPU memory.
     /// </summary>
-    private static void TrimCache(Dictionary<(EdgePosition, int, int), CanvasRenderTarget> cache)
+    private static void TrimCache(ConcurrentDictionary<(EdgePosition, int, int), CanvasRenderTarget> cache)
     {
         if (cache.Count < MaxCachedTargets)
             return;
@@ -121,6 +123,16 @@ public static class PatternRenderer
         foreach (var kv in cache)
             kv.Value?.Dispose();
         cache.Clear();
+    }
+
+    private static void TrimShaderCache()
+    {
+        if (_shaderCache.Count < MaxCachedTargets)
+            return;
+
+        foreach (var kv in _shaderCache)
+            kv.Value?.Dispose();
+        _shaderCache.Clear();
     }
 
     /// <summary>
@@ -248,14 +260,21 @@ public static class PatternRenderer
             if (stream == null) return null;
 
             var bytes = new byte[stream.Length];
-            stream.Read(bytes, 0, bytes.Length);
+            int totalRead = 0;
+            while (totalRead < bytes.Length)
+            {
+                int read = stream.Read(bytes, totalRead, bytes.Length - totalRead);
+                if (read == 0) break;
+                totalRead += read;
+            }
 
             var effect = new PixelShaderEffect(bytes);
             _shaderCache[key] = effect;
             return effect;
         }
-        catch
+        catch (Exception ex)
         {
+            System.Diagnostics.Debug.WriteLine($"Shader load failed: {resourceName} — {ex.Message}");
             return null;
         }
     }

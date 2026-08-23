@@ -12,8 +12,9 @@ namespace NurAks.Core;
 public class OverlayWindow : IOverlay
 {
     private IntPtr _hwnd;
-    private bool _isVisible;
+    private volatile bool _isVisible;
     private bool _disposed;
+    private readonly WndProcDelegate _wndProcDelegate = WndProc;
 
     private const string WINDOW_CLASS = "NurAksOverlay";
     private const string WINDOW_TITLE = "NurAks";
@@ -33,7 +34,7 @@ public class OverlayWindow : IOverlay
         var wc = new Win32.WNDCLASSEX
         {
             cbSize = (uint)Marshal.SizeOf<Win32.WNDCLASSEX>(),
-            lpfnWndProc = Marshal.GetFunctionPointerForDelegate<WndProcDelegate>(WndProc),
+            lpfnWndProc = Marshal.GetFunctionPointerForDelegate(_wndProcDelegate),
             hInstance = Marshal.GetHINSTANCE(typeof(OverlayWindow).Module),
             lpszClassName = WINDOW_CLASS
         };
@@ -117,54 +118,73 @@ public class OverlayWindow : IOverlay
     {
         if (_hwnd == IntPtr.Zero || bgrabits == null) return;
 
-        IntPtr hdcScreen = Win32Ex.GetDC(IntPtr.Zero);
-        IntPtr hdcMem = Win32Ex.CreateCompatibleDC(hdcScreen);
-
-        var bmi = new Win32Ex.BITMAPINFO
+        IntPtr hdcScreen = IntPtr.Zero;
+        IntPtr hdcMem = IntPtr.Zero;
+        IntPtr hBitmap = IntPtr.Zero;
+        try
         {
-            bmiHeader = new Win32Ex.BITMAPINFOHEADER
-            {
-                biSize = (uint)Marshal.SizeOf<Win32Ex.BITMAPINFOHEADER>(),
-                biWidth = width,
-                biHeight = -height,
-                biPlanes = 1,
-                biBitCount = 32,
-                biCompression = Win32Ex.BI_RGB,
-                biSizeImage = (uint)(width * height * 4)
-            }
-        };
+            hdcScreen = Win32Ex.GetDC(IntPtr.Zero);
+            hdcMem = Win32Ex.CreateCompatibleDC(hdcScreen);
 
-        IntPtr bits;
-        IntPtr hBitmap = Win32Ex.CreateDIBSection(hdcScreen, ref bmi, Win32Ex.DIB_RGB_COLORS, out bits, IntPtr.Zero, 0);
-        if (hBitmap != IntPtr.Zero && bits != IntPtr.Zero)
-        {
-            Marshal.Copy(bgrabits, 0, bits, Math.Min(bgrabits.Length, width * height * 4));
-            IntPtr hOld = Win32Ex.SelectObject(hdcMem, hBitmap);
-
-            var ptDst = new Win32.POINT { X = 0, Y = 0 };
-            var ptSrc = new Win32.POINT { X = 0, Y = 0 };
-            var size = new Win32.SIZE { cx = width, cy = height };
-            var blend = new Win32.BLENDFUNCTION
+            var bmi = new Win32Ex.BITMAPINFO
             {
-                BlendOp = Win32.BLENDFUNCTION.AC_SRC_OVER,
-                BlendFlags = 0,
-                SourceConstantAlpha = 255,
-                AlphaFormat = Win32.BLENDFUNCTION.AC_SRC_ALPHA
+                bmiHeader = new Win32Ex.BITMAPINFOHEADER
+                {
+                    biSize = (uint)Marshal.SizeOf<Win32Ex.BITMAPINFOHEADER>(),
+                    biWidth = width,
+                    biHeight = -height,
+                    biPlanes = 1,
+                    biBitCount = 32,
+                    biCompression = Win32Ex.BI_RGB,
+                    biSizeImage = (uint)(width * height * 4)
+                }
             };
 
-            Win32.UpdateLayeredWindow(_hwnd, hdcScreen, ref ptDst, ref size, hdcMem, ref ptSrc, 0, ref blend, Win32.ULW_ALPHA);
+            IntPtr bits;
+            hBitmap = Win32Ex.CreateDIBSection(hdcScreen, ref bmi, Win32Ex.DIB_RGB_COLORS, out bits, IntPtr.Zero, 0);
+            if (hBitmap != IntPtr.Zero && bits != IntPtr.Zero)
+            {
+                Marshal.Copy(bgrabits, 0, bits, Math.Min(bgrabits.Length, width * height * 4));
+                IntPtr hOld = Win32Ex.SelectObject(hdcMem, hBitmap);
 
-            Win32Ex.SelectObject(hdcMem, hOld);
-            Win32Ex.DeleteObject(hBitmap);
+                var ptDst = new Win32.POINT { X = 0, Y = 0 };
+                var ptSrc = new Win32.POINT { X = 0, Y = 0 };
+                var size = new Win32.SIZE { cx = width, cy = height };
+                var blend = new Win32.BLENDFUNCTION
+                {
+                    BlendOp = Win32.BLENDFUNCTION.AC_SRC_OVER,
+                    BlendFlags = 0,
+                    SourceConstantAlpha = 255,
+                    AlphaFormat = Win32.BLENDFUNCTION.AC_SRC_ALPHA
+                };
+
+                Win32.UpdateLayeredWindow(_hwnd, hdcScreen, ref ptDst, ref size, hdcMem, ref ptSrc, 0, ref blend, Win32.ULW_ALPHA);
+
+                Win32Ex.SelectObject(hdcMem, hOld);
+            }
         }
-
-        Win32Ex.DeleteDC(hdcMem);
-        Win32Ex.ReleaseDC(IntPtr.Zero, hdcScreen);
+        finally
+        {
+            if (hBitmap != IntPtr.Zero) Win32Ex.DeleteObject(hBitmap);
+            if (hdcMem != IntPtr.Zero) Win32Ex.DeleteDC(hdcMem);
+            if (hdcScreen != IntPtr.Zero) Win32Ex.ReleaseDC(IntPtr.Zero, hdcScreen);
+        }
     }
 
     public float GetScaleFactor()
     {
-        return 1.0f;
+        if (_hwnd == IntPtr.Zero) return 1.0f;
+        IntPtr hdc = Win32Ex.GetDC(IntPtr.Zero);
+        if (hdc == IntPtr.Zero) return 1.0f;
+        try
+        {
+            int dpi = Win32Ex.GetDeviceCaps(hdc, 88);
+            return dpi > 0 ? dpi / 96.0f : 1.0f;
+        }
+        finally
+        {
+            Win32Ex.ReleaseDC(IntPtr.Zero, hdc);
+        }
     }
 
     private static IntPtr WndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)

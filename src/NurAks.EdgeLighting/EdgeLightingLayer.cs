@@ -69,6 +69,7 @@ public class EdgeLightingLayer : ILayer
         if (!_disposed)
         {
             _renderer.Dispose();
+            _controller.Dispose();
             _disposed = true;
         }
     }

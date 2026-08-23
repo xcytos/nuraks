@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NurAks.Common;
+using NurAks.Common.Effects;
 using NurAks.Common.Interfaces;
 using NurAks.Common.Models;
 using NurAks.Core;
@@ -50,6 +51,27 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     private string _activePatternId = "";
 
+    [ObservableProperty]
+    private ColorEffectType _activeColorEffect = ColorEffectType.Static;
+
+    [ObservableProperty]
+    private bool _isColorEffectRunning;
+
+    [ObservableProperty]
+    private double _effectSpeed = 1.0;
+
+    [ObservableProperty]
+    private byte _effectR = 255;
+
+    [ObservableProperty]
+    private byte _effectG = 0;
+
+    [ObservableProperty]
+    private byte _effectB = 0;
+
+    [ObservableProperty]
+    private string _effectPreviewHex = "#FF0000";
+
     public MainViewModel()
     {
         _appManager = new AppManager(new EdgeLightingService());
@@ -76,6 +98,33 @@ public partial class MainViewModel : ViewModelBase
 
     public IEnumerable<PresetConfig> BuiltInPresets => PresetManager.GetBuiltInPresets();
     public IEnumerable<PresetConfig> CustomPresets => PresetManager.GetCustomPresets();
+
+    /// <summary>Basic color effects offered on the Color Service page.</summary>
+    public IReadOnlyList<ColorEffectType> BasicEffects => ColorEffectEngine.BasicEffects;
+
+    /// <summary>Advanced/showpiece color effects (disco, police, comet, fire, aurora).</summary>
+    public IReadOnlyList<ColorEffectType> AdvancedEffects => ColorEffectEngine.AdvancedEffects;
+
+    private ColorEffectRunner? _effectRunner;
+
+    private ColorEffectRunner EffectRunner
+    {
+        get
+        {
+            if (_effectRunner == null)
+            {
+                var observer = _themeObserver;
+                _effectRunner = new ColorEffectRunner(async (frame, _) =>
+                {
+                    await observer.SetColorAsync(frame.R, frame.G, frame.B);
+                    if (App.MainWindow != null)
+                        App.MainWindow.DispatcherQueue.TryEnqueue(() =>
+                            EffectPreviewHex = $"#{frame.R:X2}{frame.G:X2}{frame.B:X2}");
+                });
+            }
+            return _effectRunner;
+        }
+    }
 
     public override async Task InitializeAsync()
     {
@@ -171,6 +220,7 @@ public partial class MainViewModel : ViewModelBase
         {
             EdgeLightingService.ApplyHardwareTheme(null);
             StartReconnectLoop();
+            StopColorEffectInternal();
         }
         else
         {
@@ -204,6 +254,33 @@ public partial class MainViewModel : ViewModelBase
         Config = ConfigManager.Config;
         IsEdgeLightingEnabled = Config.EdgeLighting.IsEnabled;
     }
+
+    /// <summary>Starts (or live-updates) the selected color effect on the keyboard.</summary>
+    [RelayCommand]
+    private void StartColorEffect()
+    {
+        EffectRunner.Update(ActiveColorEffect, EffectR, EffectG, EffectB, EffectSpeed);
+        if (!IsColorEffectRunning)
+        {
+            EffectRunner.Start(ActiveColorEffect, EffectR, EffectG, EffectB, EffectSpeed);
+            IsColorEffectRunning = true;
+        }
+        StatusMessage = $"Effect: {ColorEffectEngine.DisplayName(ActiveColorEffect)}";
+    }
+
+    /// <summary>Stops the running color effect.</summary>
+    [RelayCommand]
+    private void StopColorEffect() => StopColorEffectInternal();
+
+    private void StopColorEffectInternal()
+    {
+        if (_effectRunner == null) return;
+        _effectRunner.StopAsync().GetAwaiter().GetResult();
+        IsColorEffectRunning = false;
+    }
+
+    /// <summary>Queries the hardware service health endpoint; null when unreachable.</summary>
+    public Task<string?> HardwareHealthCheckAsync() => _themeObserver.HealthCheckAsync();
 
     /// <summary>Start edge lighting explicitly.</summary>
     public void StartEdgeLighting()

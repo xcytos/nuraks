@@ -6,6 +6,8 @@ namespace NurAks.Core.Rendering;
 /// Central registry of all procedural patterns.
 /// The renderer queries the registry for a pattern by ID; patterns are
 /// registered once at startup and are immutable.
+/// Note: Registration must complete before rendering starts.
+/// Concurrent reads are safe; concurrent writes are not.
 /// </summary>
 public sealed class PatternRegistry
 {

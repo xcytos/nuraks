@@ -48,7 +48,6 @@ public sealed class HardwareThemeClient : IHardwareThemeObserver
             await RefreshThemeAsync();
             ConnectionChanged?.Invoke(true);
             _receiveLoop = Task.Run(ReceiveLoop);
-            await SendAsync("theme.subscribe");
             return true;
         }
         catch
@@ -83,6 +82,34 @@ public sealed class HardwareThemeClient : IHardwareThemeObserver
                 }
             }
             catch { }
+        }
+    }
+
+    public async Task SetColorAsync(byte r, byte g, byte b)
+    {
+        if (_socket == null || _socket.State != WebSocketState.Open || _cts == null) return;
+        var msg = JsonSerializer.Serialize(new
+        {
+            jsonrpc = "2.0",
+            id = 1,
+            method = "theme.set",
+            @params = new { r, g, b }
+        });
+        var bytes = Encoding.UTF8.GetBytes(msg);
+        await _socket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, _cts.Token);
+    }
+
+    /// <summary>Queries GET /health on the service host. Returns the raw JSON or null when unreachable.</summary>
+    public async Task<string?> HealthCheckAsync()
+    {
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+            return await http.GetStringAsync("http://localhost:9245/health");
+        }
+        catch
+        {
+            return null;
         }
     }
 

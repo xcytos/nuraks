@@ -10,6 +10,7 @@ public class RenderEngine : IRenderer, IDisposable
     private CanvasDevice? _device;
     private CanvasRenderTarget? _renderTarget;
     private bool _disposed;
+    private bool _ownsDevice = false; // GetSharedDevice() → we don't own it
 
     private readonly System.Diagnostics.Stopwatch _frameTimer = new();
     private int _frameCount;
@@ -43,7 +44,9 @@ public class RenderEngine : IRenderer, IDisposable
 
     public CanvasDrawingSession? BeginDrawing()
     {
-        var ds = _renderTarget?.CreateDrawingSession();
+        if (_renderTarget == null)
+            throw new InvalidOperationException("RenderEngine not initialized");
+        var ds = _renderTarget.CreateDrawingSession();
         ds?.Clear(Color.FromArgb(0, 0, 0, 0));
         return ds;
     }
@@ -58,9 +61,10 @@ public class RenderEngine : IRenderer, IDisposable
     {
         _frameCount++;
         double elapsed = _frameTimer.Elapsed.TotalSeconds;
-        if (elapsed - _lastFpsUpdate >= 1.0)
+        double delta = elapsed - _lastFpsUpdate;
+        if (delta >= 1.0)
         {
-            _currentFps = _frameCount / (elapsed - _lastFpsUpdate);
+            _currentFps = delta > 0 ? _frameCount / delta : 0;
             _frameCount = 0;
             _lastFpsUpdate = elapsed;
         }
@@ -110,7 +114,8 @@ public class RenderEngine : IRenderer, IDisposable
         if (!_disposed)
         {
             _renderTarget?.Dispose();
-            _device?.Dispose();
+            if (_ownsDevice)
+                _device?.Dispose();
             _disposed = true;
         }
     }

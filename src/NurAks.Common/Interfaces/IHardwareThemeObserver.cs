@@ -24,4 +24,10 @@ public interface IHardwareThemeObserver : IDisposable
 
     /// <summary>Re-request the current theme to resync instantly.</summary>
     Task RefreshThemeAsync();
+
+    /// <summary>Pushes a keyboard color to the service via the theme.set JSON-RPC method.</summary>
+    Task SetColorAsync(byte r, byte g, byte b);
+
+    /// <summary>Queries the service HTTP health endpoint; returns null when unreachable.</summary>
+    Task<string?> HealthCheckAsync();
 }

@@ -96,6 +96,17 @@ public class AnimationEngine
         _states.Remove(edgeId);
     }
 
+    /// <summary>Remove animation state for edges no longer present in the active set.</summary>
+    public void PurgeInactiveEdges(ISet<string> activeEdgeIds)
+    {
+        var keys = new List<string>(_states.Keys);
+        foreach (var key in keys)
+        {
+            if (!activeEdgeIds.Contains(key))
+                _states.Remove(key);
+        }
+    }
+
     private static (byte R, byte G, byte B) HslToRgb(float h, float s, float l)
     {
         float c = (1f - MathF.Abs(2f * l - 1f)) * s;

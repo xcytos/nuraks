@@ -105,6 +105,7 @@ public class EdgeLightingController : IDisposable
             edge.Animation = animation;
     }
 
+    // Reserved for future per-frame animation state ticking.
     public void Update(float elapsedMs) { }
 
     public void Dispose()

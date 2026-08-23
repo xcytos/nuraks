@@ -28,9 +28,9 @@
                         <FontIcon Glyph="&#xE790;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Animations" Tag="Animations">
+                <NavigationViewItem Content="Color Service" Tag="ColorService">
                     <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE768;" />
+                        <FontIcon Glyph="&#xE76E;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItem Content="Presets" Tag="Presets">

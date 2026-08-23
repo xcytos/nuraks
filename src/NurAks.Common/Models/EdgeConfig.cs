@@ -72,15 +72,24 @@ public class EdgeConfig
     }
 
     /// <summary>Set color from hex string (#RRGGBB).</summary>
-    public void SetColorFromHex(string hex)
+    public bool SetColorFromHex(string hex)
     {
         hex = hex.TrimStart('#');
         if (hex.Length == 6)
         {
-            Red = Convert.ToByte(hex.Substring(0, 2), 16);
-            Green = Convert.ToByte(hex.Substring(2, 2), 16);
-            Blue = Convert.ToByte(hex.Substring(4, 2), 16);
+            try
+            {
+                Red = Convert.ToByte(hex.Substring(0, 2), 16);
+                Green = Convert.ToByte(hex.Substring(2, 2), 16);
+                Blue = Convert.ToByte(hex.Substring(4, 2), 16);
+                return true;
+            }
+            catch (FormatException)
+            {
+                return false;
+            }
         }
+        return false;
     }
 
     /// <summary>Get color as hex string.</summary>

@@ -5,13 +5,10 @@ namespace NurAks.Common.Models;
 /// </summary>
 public sealed class HardwareThemeData
 {
-    public string Effect { get; set; } = "Static";
     public string Accent { get; set; } = "#000000";
     public int R { get; set; }
     public int G { get; set; }
     public int B { get; set; }
-    public float Brightness { get; set; } = 1.0f;
-    public float Speed { get; set; } = 6.0f;
     public string Provider { get; set; } = "None";
     public string Quality { get; set; } = "Unavailable";
     public DateTime Timestamp { get; set; }

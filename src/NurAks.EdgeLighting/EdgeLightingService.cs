@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Graphics.Canvas;
 using NurAks.Common.Interfaces;
 using NurAks.Common.Models;
@@ -24,6 +25,7 @@ public class EdgeLightingService : IEdgeLightingService
     private DateTime _lastFrameTime;
     private IntPtr _lastForegroundWindow;
     private DateTime _lastTopmostAssertion = DateTime.MinValue;
+    private readonly Stopwatch _frameStopwatch = new();
 
     public EdgeLightingController Controller => _controller;
     public bool IsRunning => _isRunning;
@@ -74,7 +76,9 @@ public class EdgeLightingService : IEdgeLightingService
     public void Stop()
     {
         _renderLoopActive = false;
-        _renderThread?.Join(500);
+        _renderThread?.Join(2000);
+        if (_renderThread?.IsAlive == true)
+            _renderThread.Interrupt();
         _renderThread = null;
 
         _overlayEngine.Hide();
@@ -137,11 +141,6 @@ public class EdgeLightingService : IEdgeLightingService
         float elapsed = (float)(now - _lastFrameTime).TotalMilliseconds;
         _lastFrameTime = now;
 
-        lock (_syncRoot)
-        {
-            _controller.Update(elapsed);
-        }
-
         _renderEngine.BeginFrame();
         _renderEngine.Clear();
 
@@ -150,6 +149,7 @@ public class EdgeLightingService : IEdgeLightingService
         {
             lock (_syncRoot)
             {
+                _controller.Update(elapsed);
                 _renderer.Render(ds, _controller.State, _renderEngine.Width, _renderEngine.Height, elapsed);
             }
         }
@@ -197,16 +197,24 @@ public class EdgeLightingService : IEdgeLightingService
     {
         while (_renderLoopActive)
         {
+            _frameStopwatch.Restart();
             try
             {
                 RenderFrame();
             }
-            catch
+            catch (ObjectDisposedException)
             {
-                // Keep the loop alive; rendering errors must not kill the service.
+                break;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[NurAks] RenderLoop error: {ex.Message}");
+                if (!_renderLoopActive) break;
             }
 
-            Thread.Sleep(16);
+            _frameStopwatch.Stop();
+            int elapsedMs = (int)_frameStopwatch.ElapsedMilliseconds;
+            Thread.Sleep(Math.Max(0, 16 - elapsedMs));
         }
     }
 

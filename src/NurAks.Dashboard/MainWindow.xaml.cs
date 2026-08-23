@@ -42,7 +42,7 @@ public sealed partial class MainWindow : Window
                 "Home" => typeof(HomePage),
                 "EdgeLighting" => typeof(EdgeLightingPage),
                 "Colors" => typeof(ColorsPage),
-                "Animations" => typeof(AnimationsPage),
+                "ColorService" => typeof(ColorServicePage),
                 "Presets" => typeof(PresetsPage),
                 "Settings" => typeof(SettingsPage),
                 _ => typeof(HomePage)

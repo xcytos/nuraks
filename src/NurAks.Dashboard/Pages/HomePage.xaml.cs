@@ -42,6 +42,7 @@ public sealed partial class HomePage : Page
     private void UpdateHcrUi()
     {
         if (HcrDot == null) return;
+        HcrEffectText.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
 
         var connected = ViewModel.HardwareConnected;
         var theme = ViewModel.HardwareTheme;
@@ -55,7 +56,6 @@ public sealed partial class HomePage : Page
             var (r, g, b) = theme.GetAccentRgb();
             HcrSwatch.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, r, g, b));
             HcrAccentText.Text = $"#{r:X2}{g:X2}{b:X2}";
-            HcrEffectText.Text = $"Effect: {theme.Effect}";
             HcrQualityText.Text = $"Quality: {theme.Quality}";
             HcrProviderText.Text = $"Provider: {theme.Provider}";
         }
@@ -63,7 +63,6 @@ public sealed partial class HomePage : Page
         {
             HcrSwatch.Background = null;
             HcrAccentText.Text = "--";
-            HcrEffectText.Text = "Effect: --";
             HcrQualityText.Text = "Quality: --";
             HcrProviderText.Text = "Provider: --";
         }
