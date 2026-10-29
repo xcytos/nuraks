@@ -1,0 +1,32 @@
+<Application
+    x:Class="NurAks.DesktopInspector.UI.App"
+    xmlns="using:Microsoft.UI.Xaml"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Microsoft.UI.Xaml.Controls"
+    xmlns:media="using:Microsoft.UI.Xaml.Media"
+    xmlns:conv="using:NurAks.DesktopInspector.UI.Converters">
+
+    <Application.Resources>
+        <ResourceDictionary>
+            <conv:BoolToVisibilityConverter x:Key="BoolToVisibility" />
+            <conv:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility" />
+            <conv:StringNullOrEmptyToVisibilityConverter x:Key="StringNullOrEmptyToVisibility" />
+            <conv:RectToVisibilityConverter x:Key="RectToVisibility" />
+            <conv:BoolToProgressConverter x:Key="BoolToProgress" />
+            <conv:VerdictToColorConverter x:Key="VerdictToColor" />
+            <conv:EvidenceToColorConverter x:Key="EvidenceToColor" />
+            <conv:InverseBoolConverter x:Key="InverseBool" />
+
+            <media:SolidColorBrush x:Key="WindowBackgroundBrush" Color="#1E1E1E"/>
+            <media:SolidColorBrush x:Key="PanelBackgroundBrush" Color="#2D2D30"/>
+            <media:SolidColorBrush x:Key="PanelBorderBrush" Color="#3E3E42"/>
+            <media:SolidColorBrush x:Key="TextForegroundBrush" Color="#CCCCCC"/>
+            <media:SolidColorBrush x:Key="TextSecondaryBrush" Color="#999999"/>
+            <media:SolidColorBrush x:Key="AccentBrush" Color="#0078D7"/>
+            <media:SolidColorBrush x:Key="AccentHoverBrush" Color="#2689DF"/>
+            <media:SolidColorBrush x:Key="SuccessBrush" Color="#22C55E"/>
+            <media:SolidColorBrush x:Key="WarningBrush" Color="#F59E0B"/>
+            <media:SolidColorBrush x:Key="DangerBrush" Color="#EF4444"/>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>
