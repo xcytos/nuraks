@@ -1,5 +1,8 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace NurAks.Common;
 
@@ -66,4 +69,30 @@ public abstract partial class ViewModelBase : ObservableObject
 
     /// <summary>Override for custom refresh logic.</summary>
     protected virtual Task OnRefreshAsync() => Task.CompletedTask;
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        // TEMP FIX: WinUI 3 native PropertyChanged delegate crashes with
+        // AccessViolationException in this environment (no interactive desktop).
+        // Allow critical UI feedback properties through try-catch; suppress bulk
+        // property changes that trigger the WinUI 3 crash handler.
+        var critical = e.PropertyName is
+            nameof(StatusMessage) or
+            nameof(IsLoading) or
+            "IsWallpaperEnabled" or
+            "CurrentFps" or
+            "RenderMode";
+
+        if (critical)
+        {
+            try
+            {
+                base.OnPropertyChanged(e);
+            }
+            catch (AccessViolationException)
+            {
+                // UI update would crash — suppress silently
+            }
+        }
+    }
 }

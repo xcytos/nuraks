@@ -123,16 +123,9 @@ public class EdgeLightingRenderer : IDisposable
                 Time = _totalTime
             };
 
-            // Render the pattern into a command list sized for the edge zone,
-            // then composite it at the zone origin. The command-list path keeps
-            // the shader's SV_POSITION relative to the zone top-left, which is
-            // unambiguous and correct for all four edges.
             float totalExtent = ctx.TotalExtent;
             var zone = EdgeGeometry.GetEdgeZone(position, rect, totalExtent);
 
-            // Outward offset: expand the zone toward/past the physical screen
-            // edge so the near-edge pattern content is pushed off-display
-            // (positive offset = pattern moves outward, away from screen center).
             float offset = config.Offset;
             if (offset > 0)
             {
@@ -169,6 +162,12 @@ public class EdgeLightingRenderer : IDisposable
         if (gradient != null && gradient.Stops.Count > 0)
         {
             _edgeRenderer.DrawGradientEdge(ds, rect, position, gradient, style, thickness, opacity, falloff, softness, blurRadius, blendMode);
+            return;
+        }
+
+        if (config.Corner != CornerStyle.Sharp)
+        {
+            _edgeRenderer.DrawWithCorners(ds, rect, color, thickness, config.Corner);
             return;
         }
 
@@ -250,6 +249,7 @@ public class EdgeConfigState
     public int Softness { get; set; } = 0;
     public int BlurRadius { get; set; } = 0;
     public BlendMode BlendMode { get; set; } = BlendMode.Normal;
+    public CornerStyle Corner { get; set; } = CornerStyle.Sharp;
     public AnimationType Animation { get; set; } = AnimationType.Static;
     public float AnimationSpeed { get; set; } = 1.0f;
     public int AnimationIntensity { get; set; } = 50;

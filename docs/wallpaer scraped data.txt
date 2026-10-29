@@ -1,0 +1,116 @@
+# NurAks: Research findings for putting the overlay behind desktop icons
+
+I checked current open-source Windows wallpaper implementations and Microsoft's Win32 documentation, focusing specifically on **desktop window hosting and rendering behind icons**.
+
+The most important finding is that **getting the overlay behind the icons is a Windows Shell integration problem, and the correct approach depends on the Windows desktop composition model**. `SetParent` is used by several working wallpaper projects, but simply parenting to whichever `WorkerW` appears empty is not sufficient evidence that the overlay will render correctly on your system.
+
+## 1. Most relevant working implementations
+
+### A. Animated Desktop Wallpapers Helper — closest documented match
+
+Repository: [Animated Desktop Wallpapers Helper](https://github.com/bbabcock1990/tool-animated-wallpapers?utm_source=chatgpt.com)
+
+This is a C#/.NET 8 wallpaper host that displays animated HTML, JavaScript, and canvas content behind desktop icons, including on Windows 11.
+
+Its documented approach is particularly relevant because it distinguishes the newer Windows 11 desktop from the classic desktop layout:
+
+- Finds `Progman` and requests the desktop wallpaper layer using message `0x052C`.
+- On newer Windows 11 layouts, uses the message parameters `wParam = 0xD`, `lParam = 0x1` to request the relevant `WorkerW`.
+- Parents the wallpaper window to the selected desktop host.
+- Uses one wallpaper window per target monitor.
+- Handles the possibility that monitor coordinates extend left or above the primary display.
+- Reattaches the window when the desktop host is recreated.
+
+It also reports that its layered WebView2 window needs to be configured as fully opaque for the compositor to display it correctly. That last detail is specific to its rendering setup; it does **not** prove that NurAks must use the same alpha settings or that `CanvasSwapChain` requires them. [github.com](https://github.com/bbabcock1990/tool-animated-wallpapers?utm_source=chatgpt.com)
+
+**Why this matters:** it provides a concrete C# reference for desktop attachment and Windows 11 compatibility. Its window-discovery and attachment logic is worth comparing with NurAks's implementation.
+
+### B. WallpaperPlatform — straightforward C# reference
+
+Repository: [WallpaperPlatform](https://github.com/eaengle/WallpaperPlatform?utm_source=chatgpt.com)
+
+This project is a .NET wallpaper host using WebView2. Its documented structure separates desktop integration into `DesktopHelper.cs`, rather than mixing all the Shell manipulation into the renderer.
+
+The project reports support for Windows 10 and Windows 11, including different `WorkerW` arrangements. [GitHub](https://github.com/eaengle/WallpaperPlatform?utm_source=chatgpt.com)
+
+**Why this matters:** it offers another example of separating desktop-window attachment from wallpaper rendering. It is useful for comparing host discovery, attachment, sizing, and recovery, even though its rendering technology differs from NurAks's Win2D renderer.
+
+### C. HextopLite — relevant to modern Windows 11 composition
+
+Repository: [HextopLite](https://github.com/xfractalino/HextopLite?utm_source=chatgpt.com)
+
+HextopLite is a Windows wallpaper renderer using Vortice.Windows, Direct3D 11, DXGI, and a Windows composition pipeline. Its repository explicitly discusses the changes associated with Windows 11 24H2 and the `WS_EX_NOREDIRECTIONBITMAP` style on `Progman`. The project is marked as a work in progress. [GitHub](https://github.com/xfractalino/HextopLite?utm_source=chatgpt.com)
+
+**Why this matters:** it is relevant if NurAks is running on a newer Windows 11 build where the classic `WorkerW` assumptions no longer match the actual desktop hierarchy. However, its existence does not establish that NurAks needs to migrate to Direct3D or reproduce its entire composition pipeline.
+
+## 2. Microsoft's documentation confirms an important implementation detail
+
+Microsoft's [`SetParent` documentation](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setparent) explicitly states that changing a window's parent **does not automatically change its `WS_CHILD` and `WS_POPUP` styles**. The styles must be made consistent with the intended relationship. [Microsoft Learn](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setparent?utm_source=chatgpt.com)
+
+For NurAks, that means the following operations must be treated as distinct steps:
+
+1. Identify the correct desktop host.
+2. Ensure the overlay's window styles are compatible with parenting.
+3. Call `SetParent`.
+4. Verify the returned previous-parent handle and query the actual parent relationship.
+5. Position and size the overlay in the parent's coordinate system.
+6. Verify that the renderer's output is actually visible.
+
+The documented return value of `SetParent` is the **previous parent**, not the new parent. A successful return alone therefore does not verify the resulting hierarchy. [Microsoft Learn](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setparent?utm_source=chatgpt.com)
+
+One additional detail matters: Microsoft's documentation warns that mismatched DPI-awareness modes can cause unexpected behavior when changing parents. That is worth checking if the overlay is hosted across process boundaries. [Microsoft Learn](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setparent?utm_source=chatgpt.com)
+
+## 3. Does NurAks need `CanvasSwapChain`?
+
+The answer is **not necessarily—but the current rendering path needs to be tested against the new window-hosting arrangement**.
+
+Microsoft's [Win2D documentation](https://learn.microsoft.com/en-us/windows/apps/develop/win2d/using-win2d-without-built-in-controls) explains the distinction between the two relevant rendering targets:
+
+| Rendering approach | Purpose |
+|---|---|
+| `CanvasRenderTarget` | Offscreen rendering to a bitmap-like target; does not display itself automatically |
+| `CanvasSwapChain` | Wraps a Direct3D swap chain and supports presentation to a window |
+| `CanvasSwapChain.Present()` | Presents the rendered frame |
+
+The documentation also provides the basic pattern of creating a drawing session, drawing into the swap chain, and calling `Present()`. [Microsoft Learn](https://learn.microsoft.com/en-us/windows/apps/develop/win2d/using-win2d-without-built-in-controls?utm_source=chatgpt.com)
+
+For NurAks, the practical distinction is:
+
+- **Window hosting** determines where the overlay appears in relation to desktop icons.
+- **Rendering and presentation** determine whether the overlay's content appears correctly inside that window.
+
+If the existing `UpdateLayeredWindow` path fails with error 87 after the overlay becomes a child window, a swap-chain-based path is a reasonable experiment. But that error alone does not establish that all layered-window rendering is incompatible with desktop parenting.
+
+Also, `CanvasSwapChain` is not automatically a fix for Windows Shell integration. A correctly presented swap chain can still be attached to the wrong desktop window.
+
+## 4. The approach I recommend for the current NurAks implementation
+
+Based on the reference implementations and API documentation, I would proceed in this order:
+
+**First: reuse the desktop-host discovery logic that already exists in `DesktopLayerHost.cs`.** Compare its actual source with `OverlayWindow.cs`; don't maintain two subtly different implementations of desktop-host discovery.
+
+**Second: verify the desktop hierarchy on the current Windows build.** Specifically, identify `Progman`, the `SHELLDLL_DefView` icon host, the relevant `WorkerW`, and the active overlay HWND. Confirm that the overlay is attached to the intended host, not merely positioned next to it in top-level Z-order.
+
+**Third: preserve the existing renderer if possible.** If the current layered-window presentation fails with the overlay parented to the verified host, test a minimal `CanvasSwapChain` presentation path without changing the shader.
+
+**Fourth: verify the actual desktop.** Use a fully opaque diagnostic frame temporarily. Confirm that the desktop icons render over it and that application windows render over both. Then restore the Ocean Water shader and its original alpha behavior.
+
+### What I would not do
+
+- Keep rearranging top-level Z-order indexes.
+- Assume every empty `WorkerW` is the correct wallpaper host.
+- Switch rendering APIs without establishing why the current presentation path fails.
+- Make the Ocean Water shader opaque to compensate for incorrect layering.
+- Treat a successful `SetParent`, `UpdateLayeredWindow`, or `Present()` call as proof that the complete desktop integration works.
+
+## 5. Source repositories worth inspecting directly
+
+These are the most relevant references from the research:
+
+- **[Animated Desktop Wallpapers Helper](https://github.com/bbabcock1990/tool-animated-wallpapers)** — a C#/.NET 8 implementation with detailed Windows 11 desktop-hosting notes.
+- **[WallpaperPlatform](https://github.com/eaengle/WallpaperPlatform)** — a C# implementation with a dedicated desktop helper.
+- **[HextopLite](https://github.com/xfractalino/HextopLite)** — a D3D11/DXGI-based project investigating modern Windows 11 desktop composition.
+- **[Microsoft `SetParent` documentation](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setparent)** — the authoritative reference for parent changes and window-style behavior.
+- **[Microsoft Win2D presentation guidance](https://learn.microsoft.com/en-us/windows/apps/develop/win2d/using-win2d-without-built-in-controls)** — the reference for swap-chain presentation and offscreen rendering.
+
+**Bottom line:** the most promising immediate path is to verify and reuse the existing `DesktopLayerHost` attachment logic, then get a visible diagnostic frame rendering through the window. The research supports using `SetParent` in a compatible desktop-hosting strategy, but it does not prove that changing to `CanvasSwapChain` alone will solve NurAks's problem.

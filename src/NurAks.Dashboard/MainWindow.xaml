@@ -23,6 +23,11 @@
                         <FontIcon Glyph="&#xE73E;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Content="Wallpaper" Tag="Wallpaper">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE72B;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Content="Colors" Tag="Colors">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE790;" />

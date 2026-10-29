@@ -1,0 +1,138 @@
+# CASE: NURAKS DASHBOARD NATIVE/INTEROP CRASH
+
+## ROLE
+Act as a senior .NET 8, WinUI 3, Windows App SDK, C#/WinRT interop, and native debugging engineer.
+
+## REPOSITORY
+`C:\Users\syedm\Downloads\Tools\nuraks`
+
+## FAILURE EVIDENCE
+
+Command:
+`dotnet run --project "src/NurAks.Dashboard"`
+
+Fatal exception:
+`System.AccessViolationException: Attempted to read or write protected memory. This is often an indication that other memory is corrupt.`
+
+Relevant stack:
+- `ABI.System.ComponentModel.PropertyChangedEventHandler+NativeDelegateWrapper.Invoke`
+- `CommunityToolkit.Mvvm.ComponentModel.ObservableObject.OnPropertyChanged`
+- `NurAks.Common.ViewModelBase.OnPropertyChanged`
+- `NurAks.Common.ViewModelBase.set_StatusMessage`
+- `NurAks.Dashboard.ViewModels.WallpaperViewModel.ApplyWallpaperConfig`
+- `NurAks.Dashboard.WallpaperPage.OnLoaded`
+- WinUI/WinRT application startup
+
+Separate compiler warnings:
+`DesktopLayerHost.cs` lines 46, 59, 99, and 126:
+`CS8625: Cannot convert null literal to non-nullable reference type.`
+
+## OBJECTIVE
+
+Find the root cause of the fatal access violation, establish a reproducible minimal diagnosis, and recommend the smallest safe correction.
+
+Do not assume that the nullable warnings cause the crash. Do not assume that the renderer, desktop-host integration, or property notification system is independently at fault until evidence supports that conclusion.
+
+## PHASE 1 — PRESERVE AND VERIFY GROUND TRUTH
+
+1. Inspect the current Git status and existing changes. Do not overwrite user work.
+2. Read the complete implementations of:
+   - `src/NurAks.Common/ViewModelBase.cs` or its actual repository location.
+   - `src/NurAks.Dashboard/ViewModels/WallpaperViewModel.cs`.
+   - `src/NurAks.Dashboard/WallpaperPage.xaml.cs` or the actual page code-behind.
+   - `src/NurAks.Wallpaper/DesktopLayerHost.cs`.
+   - Any related wallpaper initialization, service registration, event subscription, and disposal code.
+3. Verify the actual source line numbers and identify which statement in `ApplyWallpaperConfig()` triggers the failure.
+4. Check the target frameworks, Windows App SDK version, CommunityToolkit.Mvvm version, and relevant project references.
+5. Do not invent source code, line numbers, or API behavior. Cite file paths and exact line numbers from the repository.
+
+## PHASE 2 — TRACE THE PROPERTY-CHANGE FAILURE
+
+Investigate the following possibilities individually:
+
+A. Thread affinity:
+- Does `ApplyWallpaperConfig()` execute on the UI thread?
+- Can an awaited operation resume on a background thread?
+- Is `ConfigureAwait(false)` used in a relevant UI-bound execution path?
+- Are UI-bound properties modified from wallpaper-host callbacks or worker threads?
+
+B. Event subscription and lifetime:
+- Where is `PropertyChanged` subscribed to?
+- Are handlers detached correctly?
+- Could a page, view model, or native/WinRT event delegate be disposed while still referenced?
+- Is any callback retained after its owning object is disposed or unloaded?
+- Is an event handler re-entering `ApplyWallpaperConfig()` or causing recursive property updates?
+
+C. Native/managed interop:
+- Does `DesktopLayerHost` use P/Invoke, COM interfaces, unsafe code, raw handles, callbacks, or manually managed delegates?
+- Are native callbacks or COM objects being accessed after their lifetime ends?
+- Could a callback overwrite memory or invalidate state before `StatusMessage` is updated?
+- Does the failure occur only after desktop-host initialization?
+
+D. Exception masking:
+- Is an exception being swallowed and followed by another operation on invalid state?
+- Is an `async void` event handler involved?
+- Does the apparent property-change failure merely expose corruption introduced earlier?
+
+Do not conclude that any one possibility is the root cause without supporting evidence.
+
+## PHASE 3 — MINIMAL ISOLATION TESTS
+
+Design and, where practical, execute isolated tests in a controlled order:
+
+1. Launch the dashboard without automatically applying the wallpaper configuration.
+2. Run `ApplyWallpaperConfig()` with wallpaper-host initialization disabled.
+3. Replace the relevant `StatusMessage` update temporarily with a controlled diagnostic that does not alter the underlying property-notification implementation.
+4. Execute the same property update on the UI thread using the project's existing dispatcher mechanism.
+5. Re-enable wallpaper-host initialization while keeping the renderer's existing behavior unchanged.
+6. Compare results and record which change first causes the crash.
+
+These are diagnostic experiments, not permanent fixes. Preserve a clean rollback path. Avoid broad refactoring.
+
+If the access violation persists without wallpaper-host initialization, continue investigating the view-model/event path. If it only occurs after native initialization, trace native callbacks, handles, COM lifetimes, and disposal.
+
+## PHASE 4 — DIAGNOSE THE NULLABILITY WARNINGS
+
+Inspect each `DesktopLayerHost.cs` warning at lines 46, 59, 99, and 126.
+
+For each warning, report:
+- The exact expression receiving `null`.
+- The declared parameter type and API signature.
+- Whether `null` is valid for that API.
+- The appropriate correction, if needed.
+- Whether it has any demonstrated relationship to the crash.
+
+Do not silence warnings with the null-forgiving operator unless the code's contract justifies it.
+
+## PHASE 5 — EVIDENCE-BASED CORRECTION
+
+Before changing files, report the leading hypothesis and the evidence supporting it.
+
+Then propose the smallest targeted fix. If implementation is authorized by the current workflow, apply only that fix, preserving unrelated work.
+
+After a fix:
+- Build the affected projects.
+- Launch the dashboard.
+- Reproduce the original `OnLoaded` and wallpaper-configuration path.
+- Verify that the crash is gone.
+- Check that wallpaper functionality has not regressed.
+- Report all remaining warnings and any unverified scenarios.
+
+If the crash cannot be reproduced or the root cause remains uncertain, do not claim it is fixed. Identify the next diagnostic instrument needed, such as a Visual Studio native/mixed-mode debugger, first-chance exception logging, or a Windows Error Reporting crash dump.
+
+## REQUIRED REPORT
+
+Return:
+
+1. Exact failing statement and source location.
+2. Root cause, or explicitly ranked hypotheses if not yet proven.
+3. Evidence supporting and contradicting each hypothesis.
+4. Results of each isolation test.
+5. Analysis of all four nullable warnings.
+6. Minimal recommended patch, with exact file paths.
+7. Build and runtime verification results.
+8. Remaining risks and the next concrete action.
+
+Do not redesign the wallpaper engine, replace Win2D, migrate to C++, or change desktop-host architecture during this investigation.
+
+Keep the existing rendering and wallpaper architecture intact until evidence demonstrates that a change is necessary.

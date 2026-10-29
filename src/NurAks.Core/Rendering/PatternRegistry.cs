@@ -36,6 +36,8 @@ public sealed class PatternRegistry
         registry.Register("particle-wave", new ParticleWavePattern());
         registry.Register("ocean-water", new OceanWaterPattern());
         registry.Register("fluid-wave", new FluidWavePattern());
+        registry.Register("sine-wave", new SineWavePattern());
+        registry.Register("radial-pulse", new RadialPulsePattern());
         return registry;
     }
 }

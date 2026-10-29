@@ -1,0 +1,150 @@
+<Page
+    x:Class="NurAks.Dashboard.WallpaperPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:NurAks.Dashboard"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+
+    <ScrollViewer Padding="24">
+        <StackPanel Spacing="20">
+
+            <!-- Header -->
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Spacing="12">
+                <Button x:Name="ToggleToggle"
+                        Content="{Binding IsWallpaperEnabled, ConverterParameter=Disabled|Enabled, Converter={StaticResource BoolToSwitchTextConverter}}"
+                        Click="ToggleToggle_Click"
+                        Style="{StaticResource AccentButtonStyle}" />
+                <TextBlock Text="Wallpaper Engine" FontSize="24" FontWeight="SemiBold" />
+            </StackPanel>
+
+            <!-- Status bar -->
+            <Border Background="#1A000000" CornerRadius="8" Padding="12">
+                <StackPanel Orientation="Horizontal" Spacing="20">
+                    <TextBlock x:Name="FpsText" Text="FPS: --" />
+                    <TextBlock x:Name="StatusText" Text="{Binding StatusMessage}" />
+                </StackPanel>
+            </Border>
+
+            <!-- Live Preview -->
+            <Border Background="#1A000000" CornerRadius="12" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <Grid x:Name="PreviewContainer">
+                    <Image x:Name="PreviewImage"
+                           Width="600" Height="340"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           Stretch="Uniform" />
+                    <Border x:Name="PreviewPlaceholder"
+                            Background="#33000000"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Width="600" Height="340"
+                            CornerRadius="8">
+                        <TextBlock Text="Select a pattern to preview"
+                                   Foreground="{ThemeResource SystemControlForegroundBaseLowBrush}"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   FontSize="14" />
+                    </Border>
+                    <ProgressRing x:Name="PreviewLoading"
+                                  Visibility="Collapsed"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center"
+                                  Width="60" Height="60"
+                                  IsActive="True" />
+                    <Border Background="#33000000" HorizontalAlignment="Right" VerticalAlignment="Top"
+                            Padding="8" Margin="8" CornerRadius="6">
+                        <TextBlock x:Name="FpsOverlay" Text="FPS: --" Foreground="White" />
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- Pattern Gallery + Quick Settings (side by side) -->
+            <Grid ColumnSpacing="24">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="280" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Spacing="8">
+                    <TextBlock Text="Pattern Gallery" FontSize="18" FontWeight="SemiBold" />
+                    <local:WrapPanel x:Name="PatternGallery" Spacing="12" />
+                </StackPanel>
+
+                <Expander Grid.Column="1" Header="Quick Settings" IsExpanded="True"
+                          HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                    <StackPanel Spacing="12" Padding="12">
+                        <Slider x:Name="OpacitySlider"
+                                Header="Opacity"
+                                Minimum="0" Maximum="100"
+                                Value="{Binding Opacity, Mode=TwoWay}"
+                                ValueChanged="OpacitySlider_ValueChanged" />
+
+                        <Slider x:Name="IntensitySlider"
+                                Header="Intensity"
+                                Minimum="0" Maximum="100"
+                                Value="{Binding Intensity, Mode=TwoWay}"
+                                ValueChanged="IntensitySlider_ValueChanged" />
+
+                        <ComboBox x:Name="RgbModeCombo"
+                                   Header="RGB Mode"
+                                   SelectionChanged="RgbModeCombo_SelectionChanged">
+                            <ComboBoxItem Content="Off" Tag="0" />
+                            <ComboBoxItem Content="Accent" Tag="1" />
+                            <ComboBoxItem Content="Gradient" Tag="2" />
+                            <ComboBoxItem Content="Full Sync" Tag="3" />
+                        </ComboBox>
+
+                         <ComboBox x:Name="RenderModeCombo"
+                                   Header="Render Mode"
+                                   SelectionChanged="RenderModeCombo_SelectionChanged">
+                            <ComboBoxItem Content="Overlay Window" Tag="Overlay" />
+                            <ComboBoxItem Content="Desktop Wallpaper" Tag="Desktop" />
+                        </ComboBox>
+
+                        <ComboBox x:Name="QualityCombo"
+                                  Header="Quality"
+                                  SelectionChanged="QualityCombo_SelectionChanged">
+                            <ComboBoxItem Content="Low" />
+                            <ComboBoxItem Content="Medium" />
+                            <ComboBoxItem Content="High" />
+                        </ComboBox>
+
+                         <ComboBox x:Name="FpsCombo"
+                                   Header="Frame Rate"
+                                   SelectionChanged="FpsCombo_SelectionChanged">
+                             <ComboBoxItem Content="30 FPS" Tag="30" />
+                             <ComboBoxItem Content="60 FPS" Tag="60" />
+                             <ComboBoxItem Content="120 FPS" Tag="120" />
+                         </ComboBox>
+
+                         <!-- Background Color Picker -->
+                         <Button x:Name="BgColorButton"
+                                 Click="BgColorButton_Click"
+                                 HorizontalAlignment="Stretch">
+                             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                 <TextBlock Text="Background Color" VerticalAlignment="Center" />
+                                 <Border x:Name="BgColorPreview"
+                                         Width="32" Height="32"
+                                         CornerRadius="4"
+                                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                         BorderThickness="1"
+                                         Background="#FF000000" />
+                             </StackPanel>
+                         </Button>
+
+                         <CheckBox x:Name="MultiMonitorCheck"
+                                   Content="Independent per monitor"
+                                   IsChecked="{Binding MultiMonitorIndependent, Mode=TwoWay}" />
+                    </StackPanel>
+                </Expander>
+            </Grid>
+
+            <!-- Apply button -->
+            <Button x:Name="ApplyButton"
+                    Content="Apply Wallpaper"
+                    Click="ApplyButton_Click"
+                    Style="{StaticResource AccentButtonStyle}" />
+
+        </StackPanel>
+    </ScrollViewer>
+</Page>

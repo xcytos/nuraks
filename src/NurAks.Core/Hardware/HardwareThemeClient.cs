@@ -42,7 +42,7 @@ public sealed class HardwareThemeClient : IHardwareThemeObserver
                 return true;
 
             _socket = new ClientWebSocket();
-            _cts = new CancellationTokenSource();
+            _cts = new CancellationTokenSource(TimeSpan.FromSeconds(5)); // 5s timeout prevents hanging
             await _socket.ConnectAsync(_endpoint, _cts.Token);
 
             await RefreshThemeAsync();

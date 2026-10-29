@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using NurAks.Common;
 using NurAks.Dashboard.ViewModels;
 
 namespace NurAks.Dashboard;
@@ -16,12 +17,25 @@ public sealed partial class MainWindow : Window
 
         ViewModel.NavigateRequested += OnNavigateRequested;
 
+        DebugLog.Log("[DEBUG] MainWindow: constructor START");
         NavView.SelectedItem = NavView.MenuItems[0];
-        ContentFrame.Navigate(typeof(HomePage));
+        DebugLog.Log("[DEBUG] MainWindow: navigating to HomePage");
+         ContentFrame.Navigate(typeof(WallpaperPage));
+        DebugLog.Log("[DEBUG] MainWindow: constructor done");
     }
 
     private void OnNavigateRequested(string page)
     {
+        DebugLog.Log($"[DEBUG] MainWindow: OnNavigateRequested('{page}')");
+
+        if (page.StartsWith("Editor:", StringComparison.Ordinal))
+        {
+            var patternId = page.Substring("Editor:".Length);
+            DebugLog.Log($"[DEBUG] MainWindow: navigating to Editor for '{patternId}'");
+            ContentFrame.Navigate(typeof(WallpaperEditorPage), patternId);
+            return;
+        }
+
         var target = NavView.MenuItems
             .OfType<NavigationViewItem>()
             .FirstOrDefault(item => string.Equals(item.Tag?.ToString(), page, StringComparison.OrdinalIgnoreCase));
@@ -37,10 +51,12 @@ public sealed partial class MainWindow : Window
         if (args.SelectedItem is NavigationViewItem item)
         {
             string pageTag = item.Tag?.ToString() ?? "Home";
+            DebugLog.Log($"[DEBUG] MainWindow: NavigationView selecting '{pageTag}'");
             Type pageType = pageTag switch
             {
                 "Home" => typeof(HomePage),
                 "EdgeLighting" => typeof(EdgeLightingPage),
+                "Wallpaper" => typeof(WallpaperPage),
                 "Colors" => typeof(ColorsPage),
                 "ColorService" => typeof(ColorServicePage),
                 "Presets" => typeof(PresetsPage),
@@ -50,10 +66,13 @@ public sealed partial class MainWindow : Window
 
             try
             {
+                DebugLog.Log($"[DEBUG] MainWindow: ContentFrame.Navigate(typeof({pageType.Name}))");
                 ContentFrame.Navigate(pageType);
+                DebugLog.Log($"[DEBUG] MainWindow: Navigation completed successfully");
             }
             catch (Exception ex)
             {
+                DebugLog.LogError(ex, $"MainWindow: NAVIGATE to {pageTag}");
                 var logPath = System.IO.Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                     "NurAks", "crash.log");

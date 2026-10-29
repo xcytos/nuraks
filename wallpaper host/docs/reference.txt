@@ -1,0 +1,538 @@
+# NurAks Wallpaper Engine — Dedicated Engineering Focus
+
+We should treat the wallpaper engine as a **standalone Windows desktop rendering and hosting system**. For this phase, we will deliberately exclude RGB synchronization, effect design, and improvements to the five existing patterns. Those can be integrated later.
+
+The immediate objective is to solve one problem:
+
+**How can NurAks display a continuously rendered, GPU-accelerated scene as the actual Windows desktop wallpaper, behind desktop icons and in front of the desktop background, without repeatedly generating and setting bitmap images?**
+
+The investigation needs to go deeper than simply creating a window and positioning it behind the icons. We need to understand Windows desktop composition, the Explorer shell, window ownership, GPU presentation, multi-monitor behavior, lifecycle management, and what happens when Windows changes the desktop or restarts Explorer.
+
+## 1. The most important finding: Windows has two desktop-hosting problems to solve
+
+A live wallpaper engine has two separate responsibilities:
+
+| Subsystem | Responsibility | Failure symptoms |
+|---|---|---|
+| Desktop integration | Put the host in the correct desktop window hierarchy | Wallpaper appears over icons, behind the wrong layer, or not at all |
+| Rendering and presentation | Continuously display frames on the desktop surface | Black frames, stuttering, high CPU usage, or poor frame pacing |
+
+A third subsystem—**lifecycle management**—keeps the wallpaper alive through monitor changes, sleep and resume, Explorer restarts, and desktop transitions.
+
+This distinction matters because a renderer can be perfectly functional while its window is attached to the wrong part of the desktop.
+
+### The Windows 11 complication
+
+Older live wallpaper applications commonly relied on the `Progman`/`WorkerW` window arrangement. Windows 11 24H2 changed aspects of desktop composition, so relying on a single historical window-attachment technique is risky. Some newer experimental projects specifically target this newer desktop arrangement. [GitHub](https://github.com/xfractalino/HextopLite?utm_source=chatgpt.com)
+
+The documented Windows wallpaper API is not the answer to continuous rendering: `IDesktopWallpaper::SetWallpaper` sets an image using a file path. It does not provide a live GPU surface. [Microsoft Learn](https://learn.microsoft.com/windows/win32/api/shobjidl_core/nf-shobjidl_core-idesktopwallpaper-setwallpaper?utm_source=chatgpt.com)
+
+**Engineering implication:** NurAks needs a real desktop host, not a loop that keeps replacing the wallpaper image.
+
+---
+
+## 2. Open-source implementations worth examining closely
+
+I found three particularly relevant approaches. They serve different purposes, so I would not blindly adopt any one of them.
+
+### A. FeatherWall — strongest reference for a lightweight native host
+
+FeatherWall
+
+[FeatherWall source repository](https://ccn.web.tr/web-api/iframe-proxy?url=https%3A%2F%2Fgithub.com%2FRitvikDayal%2Ffeatherwall&utm_source=chatgpt.com)
+
+Its architecture uses native Win32, Direct3D 11 and DirectComposition. It deliberately avoids a browser engine and additional player processes. Its documentation describes support for both the classic desktop layout and the newer Windows 11 24H2+ arrangement. [CCNews](https://ccn.web.tr/web-api/iframe-proxy?url=https%3A%2F%2Fgithub.com%2FRitvikDayal%2Ffeatherwall\&utm_source=chatgpt.com)
+
+**What NurAks should investigate in this project:**
+- How it discovers and attaches to the correct desktop surface.
+- How it distinguishes older and newer Windows desktop arrangements.
+- How DirectComposition is connected to the rendering surface.
+- How it handles display changes and recreates graphics resources.
+- How it suspends rendering when the wallpaper is not visible or needed.
+
+This is my first choice for studying the **native hosting and presentation architecture**.
+
+One caveat: its documented focus is image and video wallpapers. It provides useful infrastructure to study, but we would still need to verify how best to host NurAks's own continuously rendered scene.
+
+### B. HextopLite — closest to the custom-renderer direction
+
+[HextopLite source repository](https://github.com/xfractalino/HextopLite?utm_source=chatgpt.com)
+
+HextopLite explores a custom wallpaper renderer using D3D11, shader support and the Windows composition pipeline. Its README describes a desktop embedding mechanism designed for Windows 11 24H2 and later. However, the project explicitly describes itself as a work in progress, and its documented rendering pipeline is not yet a reason to consider it production-ready. [GitHub](https://github.com/xfractalino/HextopLite?utm_source=chatgpt.com)
+
+**What NurAks should investigate:**
+- Its `Progman` integration and desktop-surface attachment.
+- How its composition visual is connected to a Direct3D surface.
+- How it plans to manage shader compilation and hot reload.
+- Its teardown and restoration behavior.
+
+This is a particularly relevant **experimental research reference**, but its small project footprint means we should verify the implementation directly rather than treat its claims as proof of reliability.
+
+### C. Lively Wallpaper — strongest mature-engine reference
+
+Lively Wallpaper
+
+[Lively source repository](https://github.com/lively-community/lively?utm_source=chatgpt.com) · [Lively documentation and wiki](https://github.com/rocksdanister/lively/wiki?utm_source=chatgpt.com)
+
+Lively is a substantially more mature open-source wallpaper application. It supports multiple wallpaper formats and has developed Windows 11 24H2 compatibility changes, including fixes to wallpaper restart behavior. [GitHub](https://github.com/lively-community/lively?utm_source=chatgpt.com)
+
+**What NurAks should study:**
+- How a wallpaper manager separates the UI from wallpaper playback.
+- How wallpaper instances are created, stopped, and restarted.
+- How monitor configuration and playback policies are managed.
+- How failures are reported to the user.
+- How it avoids unnecessary rendering when playback is paused.
+
+Lively is the better reference for **product-level reliability and lifecycle management**. It is larger than the minimal native host we need, so I would study specific subsystems instead of importing its whole architecture.
+
+---
+
+## 3. Which rendering architecture should NurAks use?
+
+There are four realistic approaches.
+
+| Architecture | Strengths | Weaknesses | Recommendation |
+|---|---|---|---|
+| Repeated bitmap wallpaper updates | Simple prototype; easy to understand | Expensive image updates, limited frame rate, poor fit for continuous animation | Keep only as fallback |
+| WebView2 wallpaper host | Easy to develop HTML, Canvas and WebGL scenes | Browser runtime overhead; separate from your existing native renderer | Use only if you want web-based wallpapers |
+| Win2D rendering host | Fits a C# application and can support GPU rendering | Requires validating desktop integration and the exact presentation path | Good short-term experiment if it fits your current code |
+| Win32 + Direct3D 11 + DirectComposition | Native control over graphics, presentation and desktop integration | More complex implementation and Windows-specific engineering | **Preferred long-term architecture** |
+
+DirectComposition is particularly interesting because it lets applications construct visual trees that are composed by Windows. It is not, by itself, a wallpaper API: NurAks must still establish a suitable desktop integration point and correctly connect its rendering surface. FeatherWall and HextopLite are useful references for this direction. [CCNews](https://ccn.web.tr/web-api/iframe-proxy?url=https%3A%2F%2Fgithub.com%2FRitvikDayal%2Ffeatherwall\&utm_source=chatgpt.com)
+
+### My recommendation
+
+Use a **native Windows wallpaper host with Direct3D 11 and DirectComposition**, with the desktop attachment logic isolated from the rendering code.
+
+Do not assume that DirectComposition alone will solve the wallpaper problem. The critical combination is:
+
+1. A valid desktop embedding strategy.
+2. A GPU-rendered surface.
+3. A composition and presentation path.
+4. Reliable recovery when Windows changes the desktop.
+
+We should first validate this architecture with the simplest possible animated scene. Only then should we connect the existing NurAks renderer.
+
+---
+
+## 4. The proposed NurAks Wallpaper Engine architecture
+
+I would structure the engine into these components.
+
+```text
+┌───────────────────────────────────────────┐
+│            NurAks Dashboard                │
+│                                           │
+│  Wallpaper selection / Start / Stop       │
+│  Display configuration / Performance      │
+└───────────────────┬───────────────────────┘
+                    │ IPC
+                    ▼
+┌───────────────────────────────────────────┐
+│           NurAks Wallpaper Host           │
+│                                           │
+│  Host lifecycle                           │
+│  Monitor management                       │
+│  Desktop attachment                       │
+│  Rendering lifecycle                      │
+│  Diagnostics and recovery                 │
+└───────────────────┬───────────────────────┘
+                    │
+           ┌────────┴─────────┐
+           ▼                  ▼
+┌───────────────────┐  ┌────────────────────┐
+│ Desktop Integration│  │ Graphics Backend   │
+│                   │  │                    │
+│ Win32 / Progman   │  │ Direct3D 11        │
+│ WorkerW strategy  │  │ DXGI presentation  │
+│ Shell recovery    │  │ DirectComposition  │
+└─────────┬─────────┘  └──────────┬─────────┘
+          │                       │
+          └───────────┬───────────┘
+                      ▼
+             Windows Desktop
+```
+
+This is a proposed design, not a description of code already implemented in NurAks.
+
+### A. Desktop Integration component
+
+This component should own all Windows-shell-specific behavior.
+
+Responsibilities:
+- Discover the current desktop windows.
+- Determine which attachment strategy is appropriate.
+- Create and position the wallpaper host surface.
+- Preserve desktop-icon interaction and taskbar behavior.
+- Detect changes to the desktop window hierarchy.
+- Reattach or recover when the shell changes.
+- Cleanly restore the desktop when the engine exits.
+
+**Important:** avoid scattering `FindWindow`, `SetParent`, `SetWindowPos`, and `Progman` handling throughout the renderer. Put those operations behind one well-tested interface.
+
+The host should support distinct desktop-integration strategies, selected by detection and validation rather than assuming that every Windows installation has the same window hierarchy.
+
+### B. Graphics Backend
+
+This component should render to a GPU surface without depending on how the surface is attached to the desktop.
+
+Responsibilities:
+- Create the graphics device and presentation resources.
+- Manage the render loop.
+- Handle resize and display changes.
+- Detect device loss and recreate graphics resources.
+- Track frame times and rendering errors.
+- Release resources cleanly during shutdown.
+
+A useful abstraction is:
+
+```csharp
+public interface IWallpaperRenderer : IDisposable
+{
+    void Initialize();
+    void Resize(int width, int height);
+    void RenderFrame();
+    void Suspend();
+    void Resume();
+}
+```
+
+This is an illustrative interface. Its exact methods should be determined by the chosen backend and its threading model.
+
+### C. Wallpaper Host lifecycle
+
+The host must be able to operate independently of the dashboard.
+
+For example, closing the NurAks settings window should not necessarily terminate the wallpaper. Conversely, if the host crashes, the dashboard should be able to detect that state and offer recovery.
+
+A simple lifecycle model:
+
+```text
+Stopped
+   │ Start
+   ▼
+Initializing
+   │
+   ▼
+Attaching to Desktop
+   │
+   ▼
+Rendering
+   │
+   ├── Suspend ──► Suspended
+   │                  │ Resume
+   │                  └────────► Rendering
+   │
+   ├── Graphics Failure ──► Recovering
+   │                           │
+   │                           └──► Rendering
+   │
+   └── Stop ──► Shutting Down ──► Stopped
+```
+
+This state machine is worth implementing early. It makes later problems easier to diagnose than a host that simply creates a window and starts drawing.
+
+---
+
+## 5. Build a desktop-hosting proof of concept before a full engine
+
+I would divide the implementation into six milestones.
+
+| Milestone | Work | Acceptance criterion |
+|---|---|---|
+| **P0 — Desktop discovery** | Identify the desktop hierarchy and determine how the host should attach | Correct desktop target detected on the intended Windows build |
+| **P1 — Native surface** | Create a minimal host surface and attach it behind desktop icons | Surface remains visible without covering icons or the taskbar |
+| **P2 — Continuous rendering** | Present a simple GPU-generated animation | Smooth animation without bitmap wallpaper updates |
+| **P3 — Lifecycle recovery** | Handle Explorer restarts, display changes, suspend/resume and graphics failures | Host recovers without requiring a full application restart |
+| **P4 — Multi-monitor support** | Add per-monitor surfaces and DPI-aware sizing | Correct placement and scaling on every connected display |
+| **P5 — NurAks integration** | Connect the working wallpaper renderer to the stable host | Existing rendering code runs as the actual desktop wallpaper |
+
+The ordering is deliberate. If P1 fails, adding more shaders will not help. If P2 succeeds but P3 fails, the engine may look good in a demo but remain unreliable as a desktop application.
+
+### First test matrix
+
+Before expanding to multiple monitors, test at least:
+
+- Windows 11 24H2 or later, if that is your target OS.
+- The exact Windows build used for development.
+- Desktop icons visible and interactive.
+- Clicking the desktop and opening context menus.
+- Opening, maximizing and minimizing ordinary applications.
+- Locking and unlocking Windows.
+- Sleep and resume.
+- Restarting Windows Explorer.
+- Changing screen resolution or scaling.
+- Closing the dashboard while the wallpaper is running.
+- Exiting NurAks and verifying that the desktop returns to normal.
+
+The desktop-integration method should not be considered stable until it survives these tests.
+
+---
+
+## 6. Performance targets and measurement
+
+For a GPU-rendered wallpaper, the target should be smooth presentation with low idle overhead—not simply a high FPS number.
+
+| Metric | Initial target |
+|---|---|
+| Rendering | Stable 60 FPS on a suitable test scene |
+| Frame budget at 60 FPS | 16.67 ms |
+| CPU overhead | Low when the wallpaper is visible |
+| Idle behavior | Pause or reduce work when appropriate |
+| Memory | Stable over extended sessions |
+| Recovery | No persistent black wallpaper after recoverable failures |
+| Visual quality | No tearing, flicker or incorrect monitor placement |
+
+A 100 FPS target gives a 10 ms frame budget, but the actual visible refresh rate is also constrained by the display and presentation path. It is more useful to measure frame-time consistency than to pursue a large FPS number prematurely.
+
+Later, the host should support sensible pause or reduced-rendering policies when the desktop is covered by a fullscreen application, Windows is locked, or the machine is running on battery. Mature wallpaper software such as Lively provides useful examples of playback policies and lifecycle behavior. [GitHub](https://github.com/lively-community/lively?utm_source=chatgpt.com)
+
+---
+
+## 7. What I would inspect in your existing implementation
+
+Before choosing whether to retain Win2D or introduce a separate Direct3D backend, we need to establish exactly where the current implementation fails.
+
+I would inspect these items in order:
+
+1. **Wallpaper page entry point** — where the current wallpaper host or bitmap update begins.
+2. **Window creation and attachment code** — the exact APIs used to put the wallpaper behind desktop icons.
+3. **Rendering loop** — whether rendering is tied to the dashboard UI, a timer, or an independent loop.
+4. **Presentation path** — whether frames are copied to CPU memory, updated as a bitmap, or rendered to a GPU surface.
+5. **Failure logs** — the actual Windows behavior when attempting to set or attach the wallpaper.
+
+This inspection will determine whether the problem is primarily:
+- an unsupported or ineffective wallpaper API;
+- incorrect desktop window attachment;
+- an unsuitable presentation surface;
+- a threading or lifecycle problem; or
+- a combination of these.
+
+We should not select a new rendering backend until we know which of those is responsible.
+
+## Final decision
+
+**For NurAks, I recommend building a dedicated native wallpaper host, studying FeatherWall for its lightweight native architecture, HextopLite for its experimental Windows 11 composition approach, and Lively for mature lifecycle management.**
+
+The next step is not to add features. It is to prove that a minimal GPU-rendered surface can attach to the actual Windows desktop reliably.
+
+If you share the current wallpaper-host implementation and its desktop-attachment code, I can examine them against this architecture and identify the smallest reliable change needed to get NurAks rendering as a real desktop wallpaper.
+
+
+
+2: {{# NurAks Wallpaper Host — Recommended Technology Stack
+
+Since this will be a **separate, dedicated Windows process**, I recommend building NurAks Wallpaper Host as a native graphics application—not as a page inside the existing dashboard, a WebView, or a bitmap-based wallpaper updater.
+
+The priorities are:
+1. Reliable integration with the Windows desktop.
+2. Native GPU rendering and efficient frame presentation.
+3. Correct behavior across Windows 11 versions and multiple monitors.
+4. Independent operation without the dashboard running.
+5. A modular architecture that can eventually support different wallpaper renderers without rewriting the host.
+
+**My primary recommendation is C++20 + Win32 + Direct3D 11 + DXGI + DirectComposition**, with C#/.NET retained for the NurAks dashboard and management layer.
+
+There is one important distinction: Direct3D renders the frames; DXGI manages graphics resources and presentation; DirectComposition manages visual composition; and Win32 handles window creation and desktop integration. None of these alone is a complete live-wallpaper solution.
+
+## 1. Final stack recommendation
+
+There are two viable ways to build the host. I would choose based on how much native Windows graphics code you want to maintain.
+
+| Component | Recommended technology | Purpose |
+|---|---|---|
+| Language | **C++20** | Native Windows APIs and graphics |
+| Application platform | Win32 desktop application | Window creation, messages, lifecycle |
+| Graphics API | Direct3D 11 | GPU rendering |
+| Graphics infrastructure | DXGI | GPU resources, adapters, presentation |
+| Desktop composition | DirectComposition or Windows.UI.Composition, depending on the chosen integration path | Compose the rendered surface |
+| Shader language | HLSL | GPU-based rendering |
+| Build system | CMake + MSVC | Reproducible native builds |
+| IPC | Named pipes | Communication with the NurAks dashboard |
+| Diagnostics | ETW, Windows Performance Recorder and PIX | Investigate frame times, GPU usage and rendering problems |
+| Packaging | x64 executable and installer | Independent host deployment |
+
+Microsoft documents the integration of Direct3D, DXGI and DirectComposition in its [DirectComposition architecture guide](https://learn.microsoft.com/en-us/windows/win32/directcomp/architecture-and-components) and [DXGI overview](https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/d3d10-graphics-programming-guide-dxgi). [Microsoft Learn](https://learn.microsoft.com/en-us/windows/win32/directcomp/architecture-and-components?utm_source=chatgpt.com)
+
+### One important qualification
+
+**DirectComposition should not be selected automatically just because it is a native API.** The appropriate composition mechanism depends on the desktop integration path and the Windows versions NurAks targets.
+
+Windows 11 24H2 and later require particular care because the desktop composition arrangement differs from the traditional `WorkerW` approach. For the first prototype, choose one supported Windows build, validate the desktop attachment mechanism, and then expand compatibility.
+
+## 2. An alternative that may be better for your development workflow
+
+Since NurAks already has a C# application, I would seriously evaluate this alternative:
+
+**C# + .NET 10 + Vortice.Windows + Win32 + Direct3D 11 + DXGI**
+
+Vortice.Windows provides .NET bindings for native graphics APIs. HextopLite demonstrates this general technology direction, including desktop embedding and a Direct3D rendering surface. Its repository describes the implementation as a work in progress, so it is evidence that the approach is feasible—not proof that its current implementation is production-ready. [GitHub](https://github.com/xfractalino/HextopLite?utm_source=chatgpt.com)
+
+This approach could provide a substantial advantage: you can keep the host in C# while accessing native GPU functionality, rather than maintaining a separate C++ graphics codebase.
+
+| Consideration | C++20 native host | C# + Vortice.Windows |
+|---|---|---|
+| Native API access | Excellent | Excellent, through bindings |
+| Development speed for a C# developer | Slower initially | Likely faster |
+| Graphics performance ceiling | Excellent | Excellent when using equivalent native GPU operations |
+| Interoperability with existing C# code | Requires IPC or a bridge | Easier within the same runtime ecosystem |
+| Native Windows API integration | Direct | May require P/Invoke or additional bindings |
+| Dependency and binding management | Lower abstraction overhead | Requires managing the .NET and binding layers |
+
+**My practical choice for NurAks:** start by evaluating C#/.NET 10 with Vortice.Windows. If the desktop composition integration proves awkward or incomplete through the available bindings, isolate that part in a small native C++ component. You do not need to commit to a completely C++ application merely to obtain native GPU rendering.
+
+This is a development-efficiency recommendation, not a claim that C# produces faster GPU shaders than C++.
+
+---
+
+## 3. Recommended process architecture
+
+Keep the wallpaper host independent from the dashboard.
+
+```text
+NurAks Dashboard
+     │
+     │ Named pipes
+     ▼
+NurAks Wallpaper Host
+     │
+     ├── Host lifecycle manager
+     │
+     ├── Desktop integration
+     │     ├── Desktop discovery
+     │     ├── Attachment strategy
+     │     └── Shell recovery
+     │
+     ├── Graphics backend
+     │     ├── D3D11 device
+     │     ├── DXGI resources
+     │     ├── HLSL shaders
+     │     └── Frame presentation
+     │
+     ├── Monitor manager
+     │
+     └── Diagnostics
+```
+
+The dashboard should manage the host, not own its rendering loop.
+
+The host should be able to:
+- Start independently.
+- Render without the dashboard remaining open.
+- Recover from a graphics-device failure.
+- Reattach after a recoverable desktop-shell change.
+- Detect monitor configuration changes.
+- Stop cleanly without leaving a broken desktop state.
+
+For the first version, keep the renderer and desktop integration as separate modules, even if they are compiled into the same executable.
+
+## 4. The open-source project to inspect first
+
+I would begin with **[FeatherWall's source code](https://github.com/RitvikDayal/featherwall)**.
+
+Its documented architecture uses native Win32, Direct3D 11 and DirectComposition, and addresses both the classic desktop arrangement and the Windows 11 24H2+ desktop layout. It is particularly relevant to the host you want to build. [CCNews](https://ccn.web.tr/web-api/iframe-proxy?url=https%3A%2F%2Fgithub.com%2FRitvikDayal%2Ffeatherwall\&utm_source=chatgpt.com)
+
+Study these areas in this order:
+
+1. **Desktop attachment:** how the application discovers the appropriate desktop surface.
+2. **Composition:** how the rendered content is connected to the desktop.
+3. **Graphics initialization:** how the D3D11 device and presentation resources are created.
+4. **Lifecycle:** how windows and graphics resources are restored or recreated.
+5. **Monitor handling:** how dimensions, display changes and scaling are managed.
+
+Use [HextopLite](https://github.com/xfractalino/HextopLite) as a second reference, especially for its newer Windows 11 embedding approach. Use [Lively Wallpaper](https://github.com/lively-community/lively) for the more mature management and playback lifecycle rather than adopting its entire application architecture. [GitHub](https://github.com/xfractalino/HextopLite?utm_source=chatgpt.com)
+
+Before reusing code, check each project's current license and dependency requirements.
+
+---
+
+## 5. The implementation sequence I would approve
+
+### Phase 1 — Desktop attachment proof of concept
+Create a minimal host that attaches to the actual desktop and displays a static test surface.
+
+**Success criteria:** desktop icons remain interactive, the taskbar works, and the surface appears behind the icons on the target Windows build.
+
+### Phase 2 — Native GPU presentation
+Connect Direct3D 11 and the chosen composition path.
+
+**Success criteria:** a simple animated test scene renders continuously without repeatedly changing the Windows wallpaper bitmap.
+
+### Phase 3 — Lifecycle and recovery
+Add handling for Explorer restarts, display changes, suspend/resume and graphics-device loss.
+
+**Success criteria:** recoverable failures do not leave a permanent black desktop or require a complete system restart.
+
+### Phase 4 — Multi-monitor support
+Add per-monitor positioning, scaling and resource management.
+
+**Success criteria:** correct rendering on every connected display, including changes to the monitor arrangement.
+
+### Phase 5 — NurAks renderer integration
+Only after the host is stable, connect the existing pattern renderer.
+
+**Success criteria:** the existing rendering implementation runs through the new host without requiring the dashboard to generate and update wallpaper images.
+
+## Final decision
+
+For the strongest long-term native architecture, choose **C++20 + Win32 + Direct3D 11 + DXGI + the appropriate Windows composition API**.
+
+For the most practical starting point given NurAks's existing C# foundation, **prototype with C#/.NET 10 + Vortice.Windows**, and introduce a native C++ component only if it materially simplifies the desktop integration.
+
+The first deliverable should be a tiny, independently running wallpaper host that successfully attaches to the desktop and renders a test scene. That will validate the most uncertain part of the system before you invest in the full engine.}}.
+
+3.{{**No — the NurAks Wallpaper Engine should be the host, not the client.** However, it depends on what you mean by *client*.
+
+We have three separate components:
+
+| Component | Role | Responsibility |
+|---|---|---|
+| **NurAks Dashboard** | Client / Controller | Select wallpapers, configure settings, start and stop the engine |
+| **NurAks Wallpaper Host** | Host / Runtime | Run continuously, attach to the Windows desktop and render wallpapers |
+| **Wallpaper Renderer** | Rendering subsystem | Generate frames and present them through the GPU |
+
+### Recommended architecture
+
+```text
+┌──────────────────────────────┐
+│       NurAks Dashboard       │
+│                              │
+│ Settings · Controls · Presets│
+└──────────────┬───────────────┘
+               │
+          Named Pipes
+               │
+               ▼
+┌──────────────────────────────┐
+│    NurAks Wallpaper Host     │
+│                              │
+│  Desktop Integration         │
+│  Host Lifecycle              │
+│  Monitor Management          │
+│              │               │
+│              ▼               │
+│     GPU Rendering Engine    │
+└──────────────┬───────────────┘
+               │
+               ▼
+        Windows Desktop
+```
+
+### Why this separation matters
+
+- **Dashboard closed:** The wallpaper can continue running.
+- **Dashboard reopened:** It reconnects to the existing host and reads its current state.
+- **Wallpaper changed:** The dashboard sends a command to the host.
+- **Host crashes:** The dashboard can detect the failure and offer to restart it.
+- **Windows Explorer restarts:** The host attempts to restore its desktop attachment.
+
+### One important distinction
+
+The *Wallpaper Host* and *Wallpaper Renderer* do not necessarily need to be separate processes. Initially, I recommend keeping them in **one dedicated host process with separate internal modules**. This avoids unnecessary interprocess communication in the rendering path.
+
+**Final terminology for NurAks:**
+- `NurAks.Dashboard` — client/controller
+- `NurAks.WallpaperHost` — independent runtime and desktop host
+- `NurAks.WallpaperRenderer` — rendering module inside the host
+
+This gives NurAks a clean architecture without adding unnecessary complexity.}}

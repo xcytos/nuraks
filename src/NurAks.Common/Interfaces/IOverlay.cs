@@ -12,8 +12,9 @@ public interface IOverlay : IDisposable
     /// <summary>Handle to the overlay window.</summary>
     IntPtr WindowHandle { get; }
 
-    /// <summary>Create and show the overlay window.</summary>
-    Task CreateAsync();
+    /// <summary>Create and show the overlay window. If isUnderlay is true, places window
+    /// behind desktop icons for live wallpaper mode.</summary>
+    Task CreateAsync(bool isUnderlay = false);
 
     /// <summary>Hide the overlay window.</summary>
     void Hide();

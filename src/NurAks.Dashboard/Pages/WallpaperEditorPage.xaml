@@ -1,0 +1,28 @@
+<Page
+    x:Class="NurAks.Dashboard.WallpaperEditorPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Live Preview -->
+        <Border Grid.Row="0" Background="#1A000000" CornerRadius="12"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+            <Border x:Name="LivePreview"
+                    Background="#1A000000" />
+        </Border>
+
+        <!-- Parameter Editor -->
+        <Border Grid.Row="1" Background="{ThemeResource CardBackgroundAltBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+            <ScrollViewer Padding="16">
+                <StackPanel x:Name="ParamsPanel" Spacing="12" />
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</Page>
