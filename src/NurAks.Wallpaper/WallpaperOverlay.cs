@@ -71,9 +71,9 @@ public class WallpaperOverlay : IDisposable
     {
         if (_target == null) return null;
         var ds = _target.CreateDrawingSession();
-        // For underlay mode, clear to a visible test color to verify window visibility
+        // For testing: use orange to verify visibility (transparent would show wallpaper)
         if (_window?.IsUnderlay == true)
-            ds.Clear(Color.FromArgb(255, 255, 0, 128)); // orange test color
+            ds.Clear(Color.FromArgb(255, 255, 165, 0)); // orange test color, OPAQUE
         else
             ds.Clear(Color.FromArgb(0, 0, 0, 0));
         return ds;
