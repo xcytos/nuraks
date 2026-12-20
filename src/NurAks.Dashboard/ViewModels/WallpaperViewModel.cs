@@ -27,6 +27,10 @@ public partial class WallpaperViewModel : ViewModelBase
     private bool _engineInitialized;
     private bool _hardwareInitStarted;
 
+    // Phase B M1: Runtime IPC client (connect-on-start, 500ms budget; no-op when
+    // NurAks.Runtime is not running — the local engine path is unchanged until M3).
+    private readonly RuntimePipeClient _runtime = new();
+
     [ObservableProperty]
     private bool _isWallpaperEnabled;
 
@@ -52,6 +56,9 @@ public partial class WallpaperViewModel : ViewModelBase
     private WallpaperRenderMode _renderMode = WallpaperRenderMode.Overlay;
 
     [ObservableProperty]
+    private WallpaperGovernorMode _governorMode = WallpaperGovernorMode.Auto;
+
+    [ObservableProperty]
     private string _selectedPatternId = "";
 
     [ObservableProperty]
@@ -61,6 +68,12 @@ public partial class WallpaperViewModel : ViewModelBase
     private Windows.UI.Color _backgroundColor = Windows.UI.Color.FromArgb(255, 0, 0, 0);
 
     public IReadOnlyList<WallpaperPatternInfo> AvailablePatterns { get; private set; } = Array.Empty<WallpaperPatternInfo>();
+
+    /// <summary>
+    /// Phase C status strip text, e.g. "Auto/Legacy 0.5x/15fps cpu=12%".
+    /// Read from the engine's AdaptiveGovernor (WallpaperEngine, not the interface).
+    /// </summary>
+    public string GovernorStatus => (_engine as WallpaperEngine)?.GovernorStatus ?? "--";
 
     public WallpaperConfig Config => _config;
     public bool HardwareConnected { get; private set; }
@@ -95,6 +108,17 @@ public partial class WallpaperViewModel : ViewModelBase
             // synchronously on success/failure, so we must be listening first.
             _themeObserver.ThemeChanged += OnThemeChanged;
             _themeObserver.ConnectionChanged += OnConnectionChanged;
+
+            // Phase B M1: connect-on-start to the Runtime pipe (500ms budget,
+            // fire-and-forget — a missing Runtime is a silent no-op, never blocks UI).
+            _ = Task.Run(async () =>
+            {
+                try { await _runtime.ConnectAsync(); }
+                catch (Exception ex)
+                {
+                    DebugLog.Log($"[RuntimeClient] connect failed: {ex.GetType().Name}: {ex.Message}");
+                }
+            });
 
             // Start hardware connection in background (non-blocking). ConnectAsync has a
             // 5-second timeout and will complete on its own; the UI is not blocked.
@@ -178,6 +202,7 @@ public partial class WallpaperViewModel : ViewModelBase
             TargetFps = TargetFps,
             MultiMonitorIndependent = MultiMonitorIndependent,
             RenderMode = RenderMode,
+            GovernorMode = GovernorMode, // Phase C: Adaptive Glass mode
             PatternId = SelectedPatternId,
             BackgroundColor = new Vector3(
                 BackgroundColor.R / 255f,
@@ -191,6 +216,10 @@ public partial class WallpaperViewModel : ViewModelBase
         _config = config;
 
         _engine.ApplyConfig(_config);
+        OnPropertyChanged(nameof(GovernorStatus)); // Phase C: refresh status strip (tier/mode)
+
+        // Phase B M1: apply → IPC push (best-effort; Runtime absent = no-op).
+        _ = _runtime.PushApplyAsync(config);
 
         if (IsWallpaperEnabled)
         {
@@ -251,6 +280,9 @@ public partial class WallpaperViewModel : ViewModelBase
         {
             _engine.SetActivePattern(patternId);
         }
+
+        // Phase B M1: preview → preview IPC (pattern selection drives the preview).
+        _ = _runtime.PushPreviewAsync(patternId, _config.PatternParams);
         DebugLog.Log($"[DEBUG] SelectPattern: active pattern = {patternId}, engineRunning={_engine.IsRunning}");
     }
 

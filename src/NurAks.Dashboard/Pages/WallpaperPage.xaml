@@ -21,6 +21,7 @@
             <Border Background="#1A000000" CornerRadius="8" Padding="12">
                 <StackPanel Orientation="Horizontal" Spacing="20">
                     <TextBlock x:Name="FpsText" Text="FPS: --" />
+                    <TextBlock x:Name="TierText" Text="{Binding GovernorStatus}" />
                     <TextBlock x:Name="StatusText" Text="{Binding StatusMessage}" />
                 </StackPanel>
             </Border>
@@ -115,6 +116,17 @@
                              <ComboBoxItem Content="30 FPS" Tag="30" />
                              <ComboBoxItem Content="60 FPS" Tag="60" />
                              <ComboBoxItem Content="120 FPS" Tag="120" />
+                         </ComboBox>
+
+                         <!-- Phase C: single-point Adaptive Glass governor control -->
+                         <ComboBox x:Name="GovernorModeCombo"
+                                   Header="Performance (Adaptive Glass)"
+                                   ToolTipService.ToolTip="Auto: governor roams by CPU/power/memory. Eco: 0.75x / 30 FPS. Quality: full resolution. Always: use Quality + Frame Rate above."
+                                   SelectionChanged="GovernorModeCombo_SelectionChanged">
+                             <ComboBoxItem Content="Auto" Tag="Auto" />
+                             <ComboBoxItem Content="Eco" Tag="Eco" />
+                             <ComboBoxItem Content="Quality" Tag="Quality" />
+                             <ComboBoxItem Content="Always" Tag="Always" />
                          </ComboBox>
 
                          <!-- Background Color Picker -->

@@ -27,6 +27,7 @@
     <ProjectReference Include="..\NurAks.Core\NurAks.Core.csproj" />
     <ProjectReference Include="..\NurAks.EdgeLighting\NurAks.EdgeLighting.csproj" />
     <ProjectReference Include="..\NurAks.Presets\NurAks.Presets.csproj" />
+    <ProjectReference Include="..\NurAks.Runtime\NurAks.Runtime.csproj" />
     <ProjectReference Include="..\NurAks.Wallpaper\NurAks.Wallpaper.csproj" />
   </ItemGroup>
 

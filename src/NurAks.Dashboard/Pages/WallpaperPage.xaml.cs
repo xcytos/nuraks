@@ -41,6 +41,7 @@ public sealed partial class WallpaperPage : Page
         DataContext = new WallpaperViewModel();
         DebugLog.Log("[DEBUG] WallpaperPage: DataContext set");
         RenderModeCombo.SelectedIndex = 0; // Default: Overlay Window (matches ViewModel default)
+        GovernorModeCombo.SelectedIndex = 0; // Phase C: default Auto (matches config default)
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
         _previewTimer.Tick += (s, e) => RefreshPreview();
@@ -314,6 +315,16 @@ public sealed partial class WallpaperPage : Page
             int.TryParse(item.Tag?.ToString(), out var fps))
         {
             ViewModel.TargetFps = fps;
+        }
+    }
+
+    private void GovernorModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        if (GovernorModeCombo.SelectedItem is ComboBoxItem item &&
+            Enum.TryParse<WallpaperGovernorMode>(item.Tag?.ToString(), out var mode))
+        {
+            ViewModel.GovernorMode = mode;
         }
     }
 
