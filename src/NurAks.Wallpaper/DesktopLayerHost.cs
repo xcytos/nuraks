@@ -96,8 +96,7 @@ public class DesktopLayerHost : IDisposable, IHealTarget
         if (ok)
         {
             FixStylesForChildHosting(_window.Hwnd);
-            SetWindowPos(_window.Hwnd, (IntPtr)HWND_BOTTOM,
-                0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            PositionBehindIcons(_window.Hwnd);
             _isAttached = IsHealthy();
             ok = _isAttached;
         }
@@ -165,9 +164,7 @@ public class DesktopLayerHost : IDisposable, IHealTarget
                 if (workerW == IntPtr.Zero) return false;
 
                 SetParent(_window.Hwnd, workerW);
-                SetWindowPos(_window.Hwnd, (IntPtr)HWND_BOTTOM,
-                    0, 0, 0, 0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                PositionBehindIcons(_window.Hwnd);
 
                 DebugLog.Log($"[DesktopLayerHost] Classic: attached to WorkerW={workerW.ToInt64():X}");
                 return true;
@@ -176,9 +173,7 @@ public class DesktopLayerHost : IDisposable, IHealTarget
             {
                 // Raised (Win11 24H2+): attach directly to Progman
                 SetParent(_window.Hwnd, progman);
-                SetWindowPos(_window.Hwnd, (IntPtr)HWND_BOTTOM,
-                    0, 0, 0, 0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                PositionBehindIcons(_window.Hwnd);
 
                 DebugLog.Log($"[DesktopLayerHost] Raised: attached to Progman={progman.ToInt64():X}");
                 return true;
@@ -189,6 +184,44 @@ public class DesktopLayerHost : IDisposable, IHealTarget
             DebugLog.Log($"[DesktopLayerHost] Attach failed: {ex.Message}");
             return false;
         }
+    }
+
+    /// <summary>The icon layer (SHELLDLL_DefView) of the shell — lite-wallpaper's z-order anchor.</summary>
+    private static IntPtr FindDefView()
+    {
+        IntPtr progman = FindWindow("Progman", null);
+        if (progman == IntPtr.Zero) return IntPtr.Zero;
+        return FindWindowEx(progman, IntPtr.Zero, "SHELLDLL_DefView", null);
+    }
+
+    /// <summary>
+    /// Z-order the host window.
+    /// Raised (Win11 24H2+): insert IMMEDIATELY BELOW the icon layer (SHELLDLL_DefView) —
+    /// the wallpaper itself is drawn by a sibling further down Progman's child list, so
+    /// HWND_BOTTOM puts the host BEHIND it and nothing ever appears. lite-wallpaper does
+    /// exactly this: SetWindowPos(insert_after = DefView) and then proves is_behind_defview().
+    /// Classic: HWND_BOTTOM, because there the parent IS the wallpaper WorkerW.
+    /// Evidence: RA014 live symptom "desktop isn't getting applied at all".
+    /// </summary>
+    private void PositionBehindIcons(IntPtr hwnd)
+    {
+        IntPtr insertAfter = (IntPtr)HWND_BOTTOM;
+        if (_topology == DesktopTopology.Raised)
+        {
+            IntPtr defView = FindDefView();
+            if (defView != IntPtr.Zero) insertAfter = defView;
+        }
+
+        SetWindowPos(hwnd, insertAfter, 0, 0, 0, 0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+
+        // Verify the neighbour really is the icon layer (lite-wallpaper destroys the host
+        // when it cannot prove this; we log it so a failure is visible in debug.log).
+        IntPtr prev = GetWindow(hwnd, GW_HWNDPREV);
+        bool behindIcons = insertAfter == (IntPtr)HWND_BOTTOM || prev == insertAfter;
+        DebugLog.Log($"[DesktopLayerHost] z-order: topology={_topology} " +
+                     $"insertAfter={(insertAfter == (IntPtr)HWND_BOTTOM ? "HWND_BOTTOM" : $"DefView 0x{insertAfter.ToInt64():X}")} " +
+                     $"prev=0x{prev.ToInt64():X} behindIcons={behindIcons}");
     }
 
     private static IntPtr FindWallpaperWorkerW()
@@ -249,6 +282,7 @@ public class DesktopLayerHost : IDisposable, IHealTarget
     internal const uint CS_VREDRAW = 0x0001;
     internal const uint CS_HREDRAW = 0x0002;
     internal const int HWND_BOTTOM = 1;
+    internal const uint GW_HWNDPREV = 3;
     internal const uint SWP_NOMOVE = 0x0002;
     internal const uint SWP_NOSIZE = 0x0001;
     internal const uint SWP_NOACTIVATE = 0x0010;
@@ -282,6 +316,9 @@ public class DesktopLayerHost : IDisposable, IHealTarget
 
     [DllImport("user32.dll", SetLastError = true)]
     internal static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+    [DllImport("user32.dll")]
+    internal static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
 
     [DllImport("user32.dll")]
     internal static extern nint GetWindowLongPtr(IntPtr hWnd, int nIndex);
