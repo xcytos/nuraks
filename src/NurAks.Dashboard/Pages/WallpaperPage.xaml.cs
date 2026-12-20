@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -78,32 +79,18 @@ public sealed partial class WallpaperPage : Page
             _loading = false;
             DebugLog.Log("[DEBUG] WallpaperPage: OnLoaded EXIT (hardware connecting in background)");
 
-            // TEMP TEST CODE — auto-apply wallpaper after 2 seconds
-            DebugLog.Log("[TEMP] Scheduling auto-apply...");
-            _ = AutoApplyTempAsync();
+            _ = RefreshRecentsAsync();
+
+            // Coming back in Static mode: the preview box must show the stored image, not the
+            // live pattern the timer would otherwise draw.
+            if (ViewModel.StaticMode && !string.IsNullOrEmpty(ViewModel.ImagePath))
+                _ = ShowImagePreviewAsync(ViewModel.ImagePath);
         }
         catch (Exception ex)
         {
             DebugLog.Log($"[ERROR] WallpaperPage: OnLoaded FAILED: {ex.GetType().Name}: {ex.Message}");
             DebugLog.Log($"[ERROR] WallpaperPage: StackTrace: {ex.StackTrace}");
             StatusText.Text = $"Error: {ex.Message}";
-        }
-    }
-
-    private async Task AutoApplyTempAsync()
-    {
-        await Task.Delay(2000);
-        DebugLog.Log("[TEMP] Auto-applying wallpaper...");
-        try
-        {
-            if (!ViewModel.IsWallpaperEnabled)
-                ViewModel.ToggleWallpaperCommand.Execute(null);
-            ViewModel.ApplyWallpaperConfigCommand.Execute(null);
-            DebugLog.Log("[TEMP] ApplyWallpaperConfigCommand executed");
-        }
-        catch (Exception ex)
-        {
-            DebugLog.Log($"[TEMP] Auto-apply FAILED: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -203,6 +190,10 @@ public sealed partial class WallpaperPage : Page
         try
         {
             DebugLog.Log($"[DEBUG] RefreshPreview: ENTER, SelectedPatternId={ViewModel.SelectedPatternId}");
+            // Static mode with a staged picture: the preview shows THAT picture and the
+            // 15 FPS pattern timer must not overwrite it.
+            if (ViewModel.StaticMode && !string.IsNullOrEmpty(ViewModel.ImagePath)) return;
+
             if (string.IsNullOrEmpty(ViewModel.SelectedPatternId))
             {
                 DebugLog.Log("[DEBUG] RefreshPreview: EXIT (no pattern selected)");
@@ -273,9 +264,221 @@ public sealed partial class WallpaperPage : Page
         ViewModel.Intensity = (int)e.NewValue;
     }
 
-    private void ApplyButton_Click(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// WinUI3 desktop pickers must be bound to an HWND or they fail with E_ACCESSDENIED.
+    /// QI for IInitializeWithWindow (3E68D4BD-7135-4D10-8018-9FB6D9F33713) and hand over the
+    /// main window handle — same pattern every WinUI3 desktop app uses.
+    /// </summary>
+    // IID from the Windows SDK itself — ShObjIdl_core.h line 32583 and the .idl both say
+    // uuid(3E68D4BD-7135-4D10-8018-9FB6D9F33FA1). The widely copied ...33713 value is wrong:
+    // QI failed with E_NOINTERFACE and the picker never opened ("Specified cast is not valid").
+    [ComImport, Guid("3E68D4BD-7135-4D10-8018-9FB6D9F33FA1"),
+     InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IInitializeWithWindow
     {
-        ViewModel.ApplyWallpaperConfigCommand.Execute(null);
+        void Initialize([In] IntPtr hwnd);
+    }
+
+    /// <summary>
+    /// This CsWinRT build has no WinRT.WindowNative, so resolve our own top-level window by
+    /// PID: visible, not a tool window (the wallpaper overlay is WS_EX_TOOLWINDOW, the IME
+    /// windows are hidden), largest area wins — that is the main window.
+    /// </summary>
+    private const int GWL_EXSTYLE = -20;
+    private const long WS_EX_TOOLWINDOW = 0x00000080L;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WinRect { public int Left, Top, Right, Bottom; }
+
+    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lp);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr h, int idx);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr h, out WinRect r);
+
+    private static IntPtr FindMainWindowHandle()
+    {
+        IntPtr best = IntPtr.Zero;
+        long bestArea = 0;
+        uint self = (uint)Environment.ProcessId;
+        EnumWindows((h, _) =>
+        {
+            GetWindowThreadProcessId(h, out uint pid);
+            if (pid != self || !IsWindowVisible(h)) return true;
+            if ((GetWindowLongPtr(h, GWL_EXSTYLE).ToInt64() & WS_EX_TOOLWINDOW) != 0) return true;
+            if (!GetWindowRect(h, out WinRect r)) return true;
+            long area = (long)(r.Right - r.Left) * (r.Bottom - r.Top);
+            if (area > bestArea) { bestArea = area; best = h; }
+            return true;
+        }, IntPtr.Zero);
+        return best;
+    }
+
+    private async void PickImageButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            IntPtr hwnd = FindMainWindowHandle();
+            if (hwnd == IntPtr.Zero)
+            {
+                StatusText.Text = "Could not resolve the main window handle";
+                return;
+            }
+
+            var picker = new Windows.Storage.Pickers.FileOpenPicker();
+            WinRT.CastExtensions.As<IInitializeWithWindow>(picker).Initialize(hwnd);
+
+            picker.SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.PicturesLibrary;
+            foreach (var ext in new[] { ".jpg", ".jpeg", ".png", ".bmp", ".webp", ".gif" })
+                picker.FileTypeFilter.Add(ext);
+
+            var file = await picker.PickSingleFileAsync();
+            if (file is null)
+            {
+                StatusText.Text = "Image selection cancelled";
+                return;
+            }
+
+            await ViewModel.SetImageCommand.ExecuteAsync(file.Path);
+            await ShowImagePreviewAsync(file.Path);
+            StatusText.Text = ViewModel.StatusMessage;
+            await RefreshRecentsAsync();
+        }
+        catch (Exception ex)
+        {
+            DebugLog.LogError(ex, "PickImageButton");
+            StatusText.Text = $"Image picker failed: {ex.Message}";
+        }
+    }
+
+    private void ClearImageButton_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.ClearImageCommand.Execute(null);
+        ImagePreview.Source = null;
+        ImagePreview.Visibility = Visibility.Collapsed;
+        ImagePlaceholder.Visibility = Visibility.Visible;
+        ImagePathText.Text = "No image selected — the desktop keeps its current background.";
+        StatusText.Text = ViewModel.StatusMessage;
+    }
+
+    /// <summary>Shows a staged picture in the Live Preview box (decodes via WinRT so the
+    /// stream stays valid for lazy decode).</summary>
+    private async Task ShowImagePreviewAsync(string path)
+    {
+        try
+        {
+            var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(path);
+            using (var stream = await file.OpenAsync(Windows.Storage.FileAccessMode.Read))
+            {
+                var bitmap = new BitmapImage();
+                bitmap.SetSource(stream);
+                ImagePreview.Source = bitmap;
+            }
+            ImagePreview.Visibility = Visibility.Visible;
+            ImagePlaceholder.Visibility = Visibility.Collapsed;
+            ImagePathText.Text = path;
+        }
+        catch (Exception ex)
+        {
+            DebugLog.LogError(ex, "ShowImagePreview");
+            StatusText.Text = $"Preview failed: {ex.Message}";
+        }
+    }
+
+    /// <summary>Rebuilds the "Recent wallpapers" strip from the view model's last-10 list.</summary>
+    private async Task RefreshRecentsAsync()
+    {
+        if (RecentList is null || RecentPanel is null) return;
+
+        RecentList.Children.Clear();
+        foreach (var path in ViewModel.RecentImages)
+        {
+            if (!System.IO.File.Exists(path)) continue;
+
+            var button = new Button { Tag = path, Width = 104, Height = 58, Padding = new Thickness(0) };
+            try
+            {
+                var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(path);
+                using (var stream = await file.OpenAsync(Windows.Storage.FileAccessMode.Read))
+                {
+                    var bmp = new BitmapImage();
+                    bmp.SetSource(stream);
+                    button.Content = new Image
+                    {
+                        Source = bmp,
+                        Width = 104,
+                        Height = 58,
+                        Stretch = Stretch.UniformToFill
+                    };
+                }
+            }
+            catch (Exception ex)
+            {
+                DebugLog.LogError(ex, "RefreshRecents");
+                button.Content = new TextBlock
+                {
+                    Text = System.IO.Path.GetFileName(path),
+                    FontSize = 10,
+                    TextWrapping = TextWrapping.Wrap
+                };
+            }
+
+            var local = path;
+            button.Click += (s, e) => { _ = SelectRecentAsync(local); };
+            RecentList.Children.Add(button);
+        }
+
+        RecentPanel.Visibility = RecentList.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Clicking a recent thumbnail stages it (and flips to Static) and previews it.</summary>
+    private async Task SelectRecentAsync(string path)
+    {
+        await ViewModel.SetImageCommand.ExecuteAsync(path);
+        await ShowImagePreviewAsync(path);
+        StatusText.Text = ViewModel.StatusMessage;
+        await RefreshRecentsAsync();
+    }
+
+    /// <summary>
+    /// Live/Static switch: Static hides the pattern-only controls so Apply is unambiguous —
+    /// in Static mode it writes the picked picture, in Live mode it drives the pattern engine.
+    /// </summary>
+    private void ModeSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (SettingsGrid is null || ApplyButton is null || ImagePreview is null) return;
+
+        bool stat = ViewModel.StaticMode;
+        SettingsGrid.Visibility = stat ? Visibility.Collapsed : Visibility.Visible;
+        ImageCard.Visibility = stat ? Visibility.Visible : Visibility.Collapsed;
+        ApplyButton.Content = stat ? "Apply Image" : "Apply Wallpaper";
+
+        // Static mode must SHOW the staged image — otherwise the preview keeps whatever the
+        // 15 FPS pattern timer last drew, which reads as "my image was ignored".
+        if (stat && !string.IsNullOrEmpty(ViewModel.ImagePath))
+        {
+            _ = ShowImagePreviewAsync(ViewModel.ImagePath);
+        }
+        else if (stat)
+        {
+            ImagePreview.Source = null;
+            ImagePreview.Visibility = Visibility.Collapsed;
+            ImagePlaceholder.Visibility = Visibility.Visible;
+            ImagePathText.Text = "No image selected — the desktop keeps its current background.";
+        }
+        StatusText.Text = stat
+            ? (string.IsNullOrEmpty(ViewModel.ImagePath)
+                ? "Static mode — choose an image, then press Apply"
+                : $"Static mode — press Apply to set {System.IO.Path.GetFileName(ViewModel.ImagePath)}")
+            : "Live mode — Apply starts the pattern engine";
+    }
+
+    private async void ApplyButton_Click(object sender, RoutedEventArgs e)
+    {
+        await ViewModel.ApplyWallpaperConfigCommand.ExecuteAsync(null);
+        await RefreshRecentsAsync();
     }
 
     private void ToggleToggle_Click(object sender, RoutedEventArgs e)

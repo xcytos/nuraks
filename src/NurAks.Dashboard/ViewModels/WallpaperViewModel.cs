@@ -6,6 +6,7 @@ using NurAks.Common.Interfaces;
 using NurAks.Common.Models;
 using NurAks.Core;
 using NurAks.Wallpaper;
+using System.Collections.ObjectModel;
 using System.Linq;
 using System.Numerics;
 using Windows.UI;
@@ -185,9 +186,206 @@ public partial class WallpaperViewModel : ViewModelBase
         OnPropertyChanged(nameof(HardwareConnected));
     }
 
+    /// <summary>Static image wallpaper: the picture picked on the page, set as the desktop background.</summary>
+    [ObservableProperty]
+    private string? _imagePath = ImageState.Path;
+
+    /// <summary>
+    /// Header switch: false = Live pattern engine, true = Static picture.
+    /// Decides what "Apply Wallpaper" does — see ApplyWallpaperConfig.
+    /// </summary>
+    [ObservableProperty]
+    private bool _staticMode = ImageState.Static;
+
+    // Persisted: without this a restart clears ImagePath, the preview guard stops matching and
+    // the page silently falls back to showing the last live pattern in Static mode.
+    private static readonly (string? Path, bool Static) ImageState = LoadImageState();
+
+    private static readonly string ImageStatePath = System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "NurAks", "image-wallpaper.json");
+
+    private static (string? Path, bool Static) LoadImageState()
+    {
+        try
+        {
+            if (System.IO.File.Exists(ImageStatePath))
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(ImageStatePath));
+                var root = doc.RootElement;
+                string? path = root.TryGetProperty("imagePath", out var p) ? p.GetString() : null;
+                bool stat = root.TryGetProperty("staticMode", out var s) && s.GetBoolean();
+                if (path != null && !System.IO.File.Exists(path)) path = null;
+                return (path, stat);
+            }
+        }
+        catch (Exception ex)
+        {
+            DebugLog.LogError(ex, "LoadImageState");
+        }
+        return (null, false);
+    }
+
+    private void SaveImageState()
+    {
+        try
+        {
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(ImageStatePath)!);
+            System.IO.File.WriteAllText(ImageStatePath,
+                System.Text.Json.JsonSerializer.Serialize(new { imagePath = ImagePath, staticMode = StaticMode }));
+        }
+        catch (Exception ex)
+        {
+            DebugLog.LogError(ex, "SaveImageState");
+        }
+    }
+
+    partial void OnImagePathChanged(string? value) => SaveImageState();
+    partial void OnStaticModeChanged(bool value) => SaveImageState();
+
+    /// <summary>Last 10 wallpapers used as a static image, most recent first, persisted.</summary>
+    public ObservableCollection<string> RecentImages { get; } = LoadRecents();
+
+    private const int MaxRecentImages = 10;
+
+    private static readonly string RecentImagesPath = System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "NurAks", "recent-images.json");
+
+    private static ObservableCollection<string> LoadRecents()
+    {
+        try
+        {
+            if (System.IO.File.Exists(RecentImagesPath))
+            {
+                var json = System.IO.File.ReadAllText(RecentImagesPath);
+                var list = System.Text.Json.JsonSerializer.Deserialize<List<string>>(json);
+                if (list != null) return new ObservableCollection<string>(list);
+            }
+        }
+        catch (Exception ex)
+        {
+            DebugLog.LogError(ex, "LoadRecents");
+        }
+        return new ObservableCollection<string>();
+    }
+
+    /// <summary>Records a picture in the last-10 list (deduped, newest first, pruned).</summary>
+    private void AddRecent(string path)
+    {
+        try
+        {
+            RecentImages.Remove(path);
+            RecentImages.Insert(0, path);
+
+            for (int i = RecentImages.Count - 1; i >= 0; i--)
+            {
+                if (!System.IO.File.Exists(RecentImages[i])) RecentImages.RemoveAt(i);
+            }
+            while (RecentImages.Count > MaxRecentImages)
+            {
+                RecentImages.RemoveAt(RecentImages.Count - 1);
+            }
+
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(RecentImagesPath)!);
+            System.IO.File.WriteAllText(RecentImagesPath,
+                System.Text.Json.JsonSerializer.Serialize(RecentImages.ToList()));
+        }
+        catch (Exception ex)
+        {
+            DebugLog.LogError(ex, "AddRecent");
+        }
+    }
+
+    /// <summary>
+    /// Pick-result handler: STAGES the picture and flips the page to Static mode. The wallpaper
+    /// itself is only written when the user presses Apply Wallpaper, so the flow is exactly
+    /// "switch to Static -> choose a picture -> Apply".
+    /// </summary>
+    [RelayCommand]
+    private async Task<bool> SetImageAsync(string path)
+    {
+        try
+        {
+            if (!System.IO.File.Exists(path))
+            {
+                StatusMessage = "That file no longer exists";
+                return false;
+            }
+
+            ImagePath = path;
+            StaticMode = true; // picking a picture means you want the static wallpaper
+            AddRecent(path);
+            StatusMessage = $"Selected {System.IO.Path.GetFileName(path)} — press Apply Wallpaper to set it";
+            await Task.CompletedTask;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            DebugLog.LogError(ex, "SetImage");
+            StatusMessage = $"Image failed: {ex.Message}";
+            return false;
+        }
+    }
+
+    [RelayCommand]
+    private void ClearImage()
+    {
+        if (_engine is not WallpaperEngine engine) return;
+        engine.ClearStaticImage();
+        ImagePath = null;
+        StatusMessage = "Original background restored";
+    }
+
+    /// <summary>Static-mode Apply: write the staged picture as the Windows desktop background.</summary>
+    private async Task ApplyStaticImageAsync()
+    {
+        try
+        {
+            if (_engine is not WallpaperEngine engine)
+            {
+                StatusMessage = "Wallpaper engine unavailable";
+                return;
+            }
+
+            if (string.IsNullOrEmpty(ImagePath) || !System.IO.File.Exists(ImagePath))
+            {
+                StatusMessage = "Choose an image first - press Choose image...";
+                return;
+            }
+
+            // A live engine and a static picture compete for the same desktop surface.
+            if (engine.IsRunning)
+            {
+                engine.Stop();
+                IsWallpaperEnabled = false;
+                DebugLog.Log("[WallpaperViewModel] live engine stopped to show the static image");
+            }
+
+            bool ok = await engine.SetStaticImageAsync(ImagePath);
+            if (ok) AddRecent(ImagePath);
+            StatusMessage = ok
+                ? $"Wallpaper image applied — {System.IO.Path.GetFileName(ImagePath)}"
+                : "Could not apply that image (the shell refused it)";
+            OnPropertyChanged(nameof(GovernorStatus));
+        }
+        catch (Exception ex)
+        {
+            DebugLog.LogError(ex, "ApplyStaticImage");
+            StatusMessage = $"Image failed: {ex.Message}";
+        }
+    }
+
     [RelayCommand]
     private async Task ApplyWallpaperConfig()
     {
+        // Static mode: Apply means "write the picture I picked as the Windows wallpaper".
+        if (StaticMode)
+        {
+            await ApplyStaticImageAsync();
+            return;
+        }
+
         // Create a NEW config object (not modify _config in-place) so the engine can
         // detect RenderMode transitions by comparing old vs new mode.
         // Evidence: GA017-CP011 — in-place modification caused _controller.Config to

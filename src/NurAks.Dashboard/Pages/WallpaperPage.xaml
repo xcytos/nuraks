@@ -14,7 +14,16 @@
                         Content="{Binding IsWallpaperEnabled, ConverterParameter=Disabled|Enabled, Converter={StaticResource BoolToSwitchTextConverter}}"
                         Click="ToggleToggle_Click"
                         Style="{StaticResource AccentButtonStyle}" />
-                <TextBlock Text="Wallpaper Engine" FontSize="24" FontWeight="SemiBold" />
+                <TextBlock Text="Wallpaper Engine" FontSize="24" FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+                <!-- Live pattern vs static picture: decides what Apply Wallpaper does -->
+                <ToggleSwitch x:Name="ModeSwitch"
+                              OffContent="Live pattern"
+                              OnContent="Static image"
+                              IsOn="{Binding StaticMode, Mode=TwoWay}"
+                              Toggled="ModeSwitch_Toggled"
+                              VerticalAlignment="Center"
+                              Margin="16,0,0,0" />
             </StackPanel>
 
             <!-- Status bar -->
@@ -60,7 +69,7 @@
             </Border>
 
             <!-- Pattern Gallery + Quick Settings (side by side) -->
-            <Grid ColumnSpacing="24">
+            <Grid x:Name="SettingsGrid" ColumnSpacing="24">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="280" />
@@ -150,6 +159,54 @@
                     </StackPanel>
                 </Expander>
             </Grid>
+
+            <!-- Static image wallpaper: pick a picture instead of a live pattern.
+                 Collapsed by default: it only appears in Static mode, so the Live-pattern
+                 view carries no static-image UI or settings. -->
+            <Border x:Name="ImageCard" Background="#1A000000" CornerRadius="12" Padding="12"
+                    Visibility="Collapsed">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="Wallpaper Image" FontSize="18" FontWeight="SemiBold" />
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="180" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Width="180" Height="101" CornerRadius="8"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1" Background="#33000000">
+                            <Grid>
+                                <TextBlock x:Name="ImagePlaceholder" Text="No image"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           FontSize="12" Opacity="0.7" />
+                                <Image x:Name="ImagePreview" Stretch="UniformToFill"
+                                       Visibility="Collapsed" />
+                            </Grid>
+                        </Border>
+                        <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center">
+                            <TextBlock x:Name="ImagePathText"
+                                       Text="No image selected — the desktop keeps its current background."
+                                       TextWrapping="Wrap" FontSize="12" Opacity="0.8" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="PickImageButton" Content="Choose image&#8230;"
+                                        Click="PickImageButton_Click" />
+                                <Button x:Name="ClearImageButton" Content="Use current background"
+                                        Click="ClearImageButton_Click" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Last 10 wallpapers actually applied (persisted to %APPDATA%\NurAks) -->
+                    <StackPanel x:Name="RecentPanel" Spacing="6" Visibility="Collapsed">
+                        <TextBlock Text="Recent wallpapers" FontSize="12" Opacity="0.7" />
+                        <ScrollViewer HorizontalScrollMode="Auto"
+                                      HorizontalScrollBarVisibility="Auto"
+                                      VerticalScrollBarVisibility="Disabled">
+                            <StackPanel x:Name="RecentList" Orientation="Horizontal" Spacing="8" />
+                        </ScrollViewer>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
 
             <!-- Apply button -->
             <Button x:Name="ApplyButton"
