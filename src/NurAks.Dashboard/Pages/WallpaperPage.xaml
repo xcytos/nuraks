@@ -26,10 +26,11 @@
                               Margin="16,0,0,0" />
             </StackPanel>
 
-            <!-- Status bar -->
+            <!-- Status bar. FPS readout removed entirely; the governor strip is engine
+                 telemetry and is collapsed in Static mode, so the image page shows only its
+                 own status — no FPS, no pattern/engine data. -->
             <Border Background="#1A000000" CornerRadius="8" Padding="12">
                 <StackPanel Orientation="Horizontal" Spacing="20">
-                    <TextBlock x:Name="FpsText" Text="FPS: --" />
                     <TextBlock x:Name="TierText" Text="{Binding GovernorStatus}" />
                     <TextBlock x:Name="StatusText" Text="{Binding StatusMessage}" />
                 </StackPanel>
@@ -49,7 +50,8 @@
                             VerticalAlignment="Center"
                             Width="600" Height="340"
                             CornerRadius="8">
-                        <TextBlock Text="Select a pattern to preview"
+                        <TextBlock x:Name="PreviewPlaceholderText"
+                                   Text="Select a pattern to preview"
                                    Foreground="{ThemeResource SystemControlForegroundBaseLowBrush}"
                                    HorizontalAlignment="Center"
                                    VerticalAlignment="Center"
@@ -61,10 +63,6 @@
                                   VerticalAlignment="Center"
                                   Width="60" Height="60"
                                   IsActive="True" />
-                    <Border Background="#33000000" HorizontalAlignment="Right" VerticalAlignment="Top"
-                            Padding="8" Margin="8" CornerRadius="6">
-                        <TextBlock x:Name="FpsOverlay" Text="FPS: --" Foreground="White" />
-                    </Border>
                 </Grid>
             </Border>
 
@@ -119,18 +117,10 @@
                             <ComboBoxItem Content="High" />
                         </ComboBox>
 
-                         <ComboBox x:Name="FpsCombo"
-                                   Header="Frame Rate"
-                                   SelectionChanged="FpsCombo_SelectionChanged">
-                             <ComboBoxItem Content="30 FPS" Tag="30" />
-                             <ComboBoxItem Content="60 FPS" Tag="60" />
-                             <ComboBoxItem Content="120 FPS" Tag="120" />
-                         </ComboBox>
-
                          <!-- Phase C: single-point Adaptive Glass governor control -->
                          <ComboBox x:Name="GovernorModeCombo"
                                    Header="Performance (Adaptive Glass)"
-                                   ToolTipService.ToolTip="Auto: governor roams by CPU/power/memory. Eco: 0.75x / 30 FPS. Quality: full resolution. Always: use Quality + Frame Rate above."
+                                   ToolTipService.ToolTip="Auto: governor roams by CPU/power/memory. Eco: 0.75x / 30 FPS. Quality: full resolution. Always: pin Quality so the governor idles at full rate."
                                    SelectionChanged="GovernorModeCombo_SelectionChanged">
                              <ComboBoxItem Content="Auto" Tag="Auto" />
                              <ComboBoxItem Content="Eco" Tag="Eco" />
@@ -167,34 +157,112 @@
                     Visibility="Collapsed">
                 <StackPanel Spacing="10">
                     <TextBlock Text="Wallpaper Image" FontSize="18" FontWeight="SemiBold" />
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="180" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Width="180" Height="101" CornerRadius="8"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                BorderThickness="1" Background="#33000000">
-                            <Grid>
-                                <TextBlock x:Name="ImagePlaceholder" Text="No image"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center"
-                                           FontSize="12" Opacity="0.7" />
-                                <Image x:Name="ImagePreview" Stretch="UniformToFill"
-                                       Visibility="Collapsed" />
-                            </Grid>
+                    <!-- spec 5: single monitor-locked preview (thumbnail removed) -->
+                    <Border x:Name="PreviewFrame"
+                            Background="#33000000"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1" CornerRadius="8"
+                            HorizontalAlignment="Center">
+                        <Grid x:Name="FramingHost" Width="604" Height="340"
+                              PointerPressed="FramingHost_PointerPressed"
+                              PointerMoved="FramingHost_PointerMoved"
+                              PointerReleased="FramingHost_PointerReleased"
+                              PointerCanceled="FramingHost_PointerReleased">
+                            <Image x:Name="FramedImage" Stretch="Fill" Visibility="Collapsed" />
+                            <Canvas x:Name="SafeZoneCanvas" Visibility="Collapsed" IsHitTestVisible="False">
+                                <Rectangle x:Name="SafeIcons" Fill="#4DFFFFFF" />
+                                <Rectangle x:Name="SafeTaskbar" Fill="#66000000" />
+                            </Canvas>
+                            <TextBlock x:Name="PreviewHint"
+                                       Text="Choose an image to preview"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       FontSize="14" Opacity="0.7" />
+                        </Grid>
+                    </Border>
+
+                    <!-- spec 5: metadata strip -->
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                        <TextBlock x:Name="MetaText" Text="No image selected"
+                                   FontSize="12" Opacity="0.8" VerticalAlignment="Center" />
+                        <Border x:Name="OrientationHint" Visibility="Collapsed"
+                                Background="#33FFAA00" CornerRadius="10" Padding="8,3">
+                            <TextBlock Text="Portrait image on a 16:9 display - try Blur Fill or Align Top"
+                                       FontSize="11" />
                         </Border>
-                        <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center">
-                            <TextBlock x:Name="ImagePathText"
-                                       Text="No image selected — the desktop keeps its current background."
-                                       TextWrapping="Wrap" FontSize="12" Opacity="0.8" />
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button x:Name="PickImageButton" Content="Choose image&#8230;"
-                                        Click="PickImageButton_Click" />
-                                <Button x:Name="ClearImageButton" Content="Use current background"
-                                        Click="ClearImageButton_Click" />
-                            </StackPanel>
+                    </StackPanel>
+
+                    <!-- spec 4.1: monitor selector -->
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="Monitor" VerticalAlignment="Center" FontSize="12" Opacity="0.7" />
+                        <ComboBox x:Name="MonitorCombo" MinWidth="170"
+                                  SelectionChanged="Monitor_SelectionChanged" />
+                    </StackPanel>
+
+                    <TextBlock x:Name="ImagePathText"
+                               Text="No image selected — the desktop keeps its current background."
+                               TextWrapping="Wrap" FontSize="12" Opacity="0.8" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="PickImageButton" Content="Choose image&#8230;"
+                                Click="PickImageButton_Click" />
+                        <Button x:Name="ClearImageButton" Content="Use current background"
+                                Click="ClearImageButton_Click" />
+                    </StackPanel>
+
+                    <!-- spec 5: quick controls row -->
+                    <StackPanel Spacing="8">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="Fit" VerticalAlignment="Center" FontSize="12" Opacity="0.7" />
+                            <ToggleButton x:Name="FitFill" Content="Fill" IsChecked="True"
+                                          Tag="Fill" Click="FitMode_Click" />
+                            <ToggleButton x:Name="FitBlurFill" Content="Blur Fill"
+                                          Tag="BlurFill" Click="FitMode_Click" />
+                            <ToggleButton x:Name="FitFit" Content="Fit"
+                                          Tag="Fit" Click="FitMode_Click" />
+                            <ToggleButton x:Name="FitStretch" Content="Stretch"
+                                          Tag="Stretch" Click="FitMode_Click" />
+                            <ToggleButton x:Name="FitCenter" Content="Center"
+                                          Tag="Center" Click="FitMode_Click" />
                         </StackPanel>
-                    </Grid>
+
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="Align" VerticalAlignment="Center" FontSize="12" Opacity="0.7" />
+                            <Button Content="Top" Tag="-1" Click="Align_Click" />
+                            <Button Content="Center" Tag="0" Click="Align_Click" />
+                            <Button Content="Bottom" Tag="1" Click="Align_Click" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="Zoom" VerticalAlignment="Center" FontSize="12" Opacity="0.7" />
+                            <Slider x:Name="ZoomSlider" Minimum="100" Maximum="300" Value="100"
+                                    Width="180" VerticalAlignment="Center"
+                                    ValueChanged="ZoomSlider_ValueChanged" />
+                            <TextBlock x:Name="ZoomLabel" Text="100%"
+                                       VerticalAlignment="Center" FontSize="12" />
+                            <Button Content="Rotate 90 deg" Click="Rotate_Click" />
+                            <!-- ToggleButton exposes Checked/Unchecked/Indeterminate only —
+                                 there is NO ToggleButton.Toggled in WinUI (it is WPF-only),
+                                 and the XamlCompiler crashes instead of diagnosing it. -->
+                            <ToggleButton x:Name="FlipToggle" Content="Flip H"
+                                          Click="FlipToggle_Click" />
+                            <CheckBox x:Name="SafeZoneCheck" Content="Safe zone"
+                                      VerticalAlignment="Center"
+                                      Checked="SafeZone_Changed" Unchecked="SafeZone_Changed" />
+                        </StackPanel>
+
+                        <!-- background colour only affects the contain modes -->
+                        <Button x:Name="StaticBgButton" Click="BgColorButton_Click"
+                                HorizontalAlignment="Left" Visibility="Collapsed">
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <TextBlock Text="Background Color" VerticalAlignment="Center" />
+                                <Border x:Name="StaticBgPreview" Width="32" Height="32" CornerRadius="4"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1" Background="#FF0E0E10" />
+                            </StackPanel>
+                        </Button>
+
+                        <TextBlock x:Name="BakeStatusText" FontSize="11" Opacity="0.6" />
+
+                    </StackPanel>
 
                     <!-- Last 10 wallpapers actually applied (persisted to %APPDATA%\NurAks) -->
                     <StackPanel x:Name="RecentPanel" Spacing="6" Visibility="Collapsed">
@@ -208,11 +276,17 @@
                 </StackPanel>
             </Border>
 
-            <!-- Apply button -->
-            <Button x:Name="ApplyButton"
-                    Content="Apply Wallpaper"
-                    Click="ApplyButton_Click"
-                    Style="{StaticResource AccentButtonStyle}" />
+            <!-- spec 5: Apply + Revert -->
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button x:Name="ApplyButton"
+                        Content="Apply Wallpaper"
+                        Click="ApplyButton_Click"
+                        Style="{StaticResource AccentButtonStyle}" />
+                <Button x:Name="RevertButton"
+                        Content="Revert"
+                        Click="RevertButton_Click"
+                        IsEnabled="{Binding CanRevert, Mode=OneWay}" />
+            </StackPanel>
 
         </StackPanel>
     </ScrollViewer>

@@ -76,6 +76,64 @@ internal interface IDesktopWallpaper
 
     void GetMonitorDevicePathCount(
         out uint count);
+
+    // ---- §4.1/§4.2 slots appended after the four that were already in use.
+    // Vtable order verified against the Windows SDK header itself
+    // (ShObjIdl_core.h, kit 10.0.26100.0), not from memory:
+    //   SetWallpaper(1) GetWallpaper(2) GetMonitorDevicePathAt(3) GetMonitorDevicePathCount(4)
+    //   GetMonitorRECT(5) SetBackgroundColor(6) GetBackgroundColor(7) SetPosition(8) GetPosition(9)
+    // Declaring only the prefix up to slot 9 is legal and keeps the working calls untouched.
+    void GetMonitorRECT(
+        [MarshalAs(UnmanagedType.LPWStr)] string monitorID,
+        out NativeRect displayRect);
+
+    void SetBackgroundColor(uint color);
+
+    void GetBackgroundColor(out uint color);
+
+    void SetPosition(DesktopWallpaperPosition position);
+
+    void GetPosition(out DesktopWallpaperPosition position);
+}
+
+/// <summary>Win32 RECT as IDesktopWallpaper expects it (sequential, 4 ints).</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeRect
+{
+    public int Left, Top, Right, Bottom;
+    public int Width => Right - Left;
+    public int Height => Bottom - Top;
+}
+
+/// <summary>
+/// DESKTOP_WALLPAPER_POSITION — values copied verbatim from ShObjIdl_core.h so a wrong
+/// ordinal cannot silently select "Tile" when the caller asked for "Fill".
+/// </summary>
+internal enum DesktopWallpaperPosition
+{
+    Center = 0,
+    Tile = 1,
+    Stretch = 2,
+    Fit = 3,
+    Fill = 4,
+    Span = 5,
+}
+
+/// <summary>§4.2 one monitor's pre-apply state.</summary>
+public sealed class SnapshotEntry
+{
+    public string MonitorId { get; set; } = string.Empty;
+    public string? WallpaperPath { get; set; }
+    /// <summary>DESKTOP_WALLPAPER_POSITION ordinal; kept as int so the public type stays public.</summary>
+    public int Position { get; set; }
+}
+
+/// <summary>§4.2 desktop state captured before an apply, so Revert is a single click.</summary>
+public sealed class WallpaperSnapshot
+{
+    public List<SnapshotEntry> Monitors { get; } = new();
+    public DateTimeOffset TakenAt { get; set; } = DateTimeOffset.Now;
+    public bool IsValid => Monitors.Count > 0;
 }
 
 /// <summary>
@@ -389,6 +447,237 @@ public class DesktopWallpaperService : IDisposable
             DebugLog.Log($"[NurAks-Wallpaper] wallpaper read-back mismatch on {id}: expected '{wallpaperPath}', shell reports '{current}'");
         }
         return false;
+    }
+
+    /// <summary>
+    /// §4.1 monitors sized in PHYSICAL pixels straight from IDesktopWallpaper::GetMonitorRECT.
+    /// The Dashboard manifest is already PerMonitorV2, so this returns 1920x1080 at 150% scale
+    /// rather than the logical 1280x720 (§6 guardrail #1) — which is what stops a blurry bake.
+    /// Falls back to the MonitorManager cross-reference when COM cannot answer.
+    /// </summary>
+    public List<DesktopMonitor> EnumerateMonitorsWithRect()
+    {
+        var monitors = GetDesktopMonitors();
+        if (_apiMode == WallpaperApiMode.SystemParametersInfo || _desktopWallpaper == null)
+            return monitors;
+
+        for (int i = 0; i < monitors.Count; i++)
+        {
+            var m = monitors[i];
+            if (string.IsNullOrEmpty(m.MonitorID)) continue;
+            try
+            {
+                _desktopWallpaper.GetMonitorRECT(m.MonitorID, out NativeRect rect);
+                if (rect.Width > 0 && rect.Height > 0)
+                {
+                    m.Width = rect.Width;
+                    m.Height = rect.Height;
+                }
+            }
+            catch (Exception ex)
+            {
+                // Keep the MonitorManager size rather than failing the enumeration.
+                DebugLog.Log($"[NurAks-Wallpaper] GetMonitorRECT failed for {m.MonitorID}: {ex.Message}");
+            }
+        }
+        return monitors;
+    }
+
+    /// <summary>
+    /// The picture Windows is showing RIGHT NOW, as a real file path when one exists.
+    /// The current desktop background is an image too, so it is surfaced in the
+    /// "Recent wallpapers" strip and can be re-applied like any picked picture (P-017).
+    /// </summary>
+    public string? GetCurrentWallpaperPath()
+    {
+        try
+        {
+            if (_apiMode == WallpaperApiMode.DesktopWallpaperCom && _desktopWallpaper != null)
+            {
+                _desktopWallpaper.GetMonitorDevicePathCount(out uint count);
+                for (uint i = 0; i < count; i++)
+                {
+                    _desktopWallpaper.GetMonitorDevicePathAt(i, out IntPtr idPtr);
+                    string id = Marshal.PtrToStringUni(idPtr) ?? string.Empty;
+                    Marshal.FreeCoTaskMem(idPtr);
+
+                    _desktopWallpaper.GetWallpaper(id, out IntPtr wpPtr);
+                    if (wpPtr == IntPtr.Zero) continue;
+                    string path = Marshal.PtrToStringUni(wpPtr) ?? string.Empty;
+                    Marshal.FreeCoTaskMem(wpPtr);
+
+                    if (!string.IsNullOrWhiteSpace(path) && File.Exists(path) && IsImagePath(path))
+                        return path;
+                }
+                return null;
+            }
+
+            // SPI fallback returns the transcoded copy, which has no extension — skip it
+            // rather than putting a system cache file into the user's recents.
+            string spi = GetOriginalWallpaperPath() ?? string.Empty;
+            return IsImagePath(spi) && File.Exists(spi) ? spi : null;
+        }
+        catch (Exception ex)
+        {
+            DebugLog.Log($"[NurAks-Wallpaper] GetCurrentWallpaperPath failed: {ex.Message}");
+            return null;
+        }
+    }
+
+    private static bool IsImagePath(string path)
+    {
+        string ext = Path.GetExtension(path).ToLowerInvariant();
+        return ext is ".jpg" or ".jpeg" or ".png" or ".bmp" or ".webp" or ".gif" or ".tif" or ".tiff";
+    }
+
+    /// <summary>
+    /// §4.2 read the CURRENT wallpaper path and position for every monitor, immediately
+    /// before an apply, so Revert restores exactly what the user had — not what the app
+    /// saw at startup (the shell may have been changed since).
+    /// </summary>
+    public WallpaperSnapshot TakeSnapshot()
+    {
+        var snapshot = new WallpaperSnapshot();
+        if (_apiMode == WallpaperApiMode.SystemParametersInfo)
+        {
+            snapshot.Monitors.Add(new SnapshotEntry
+            {
+                MonitorId = string.Empty,
+                WallpaperPath = GetOriginalWallpaperPath(),
+                Position = (int)DesktopWallpaperPosition.Fill,
+            });
+            return snapshot;
+        }
+
+        if (_desktopWallpaper == null) return snapshot;
+
+        _desktopWallpaper.GetMonitorDevicePathCount(out uint count);
+        for (uint i = 0; i < count; i++)
+        {
+            _desktopWallpaper.GetMonitorDevicePathAt(i, out IntPtr idPtr);
+            string id = Marshal.PtrToStringUni(idPtr) ?? string.Empty;
+            Marshal.FreeCoTaskMem(idPtr);
+
+            string? path = null;
+            try
+            {
+                _desktopWallpaper.GetWallpaper(id, out IntPtr wpPtr);
+                if (wpPtr != IntPtr.Zero)
+                {
+                    path = Marshal.PtrToStringUni(wpPtr);
+                    Marshal.FreeCoTaskMem(wpPtr);
+                }
+            }
+            catch { /* leave null */ }
+
+            int position = (int)DesktopWallpaperPosition.Fill;
+            try { _desktopWallpaper.GetPosition(out var p); position = (int)p; } catch { /* keep default */ }
+
+            snapshot.Monitors.Add(new SnapshotEntry { MonitorId = id, WallpaperPath = path, Position = position });
+        }
+        return snapshot;
+    }
+
+    /// <summary>
+    /// §4.3 hand a baked PNG to the shell.
+    /// targetMonitorId: ALL (every monitor), SPAN (combined virtual desktop) or one
+    /// IDesktopWallpaper device path. Returns true only when the shell reads the path back —
+    /// the same read-back proof used by SetWallpaperForAllMonitors.
+    /// </summary>
+    public bool ApplyBakedWallpaper(string pngPath, string targetMonitorId)
+    {
+        if (string.IsNullOrWhiteSpace(pngPath) || !File.Exists(pngPath)) return false;
+
+        // §6 guardrail: an extended-length \\?\ path makes SetWallpaper fail silently.
+        string path = pngPath.StartsWith(@"\\?\", StringComparison.Ordinal)
+            ? pngPath.Substring(4)
+            : pngPath;
+        try { path = Path.GetFullPath(path); } catch { /* keep as given */ }
+
+        bool span = string.Equals(targetMonitorId, WallpaperFraming.MonitorSpan, StringComparison.OrdinalIgnoreCase);
+        bool all = span ||
+                   string.IsNullOrWhiteSpace(targetMonitorId) ||
+                   string.Equals(targetMonitorId, WallpaperFraming.MonitorAll, StringComparison.OrdinalIgnoreCase);
+
+        if (_apiMode == WallpaperApiMode.SystemParametersInfo)
+        {
+            // SPI has no per-monitor or span concept — it stretches to the primary surface.
+            return NativeMethods.SystemParametersInfo(
+                NativeMethods.SPI_SETDESKWALLPAPER,
+                0,
+                path,
+                NativeMethods.SPIF_UPDATEINIFILE | NativeMethods.SPIF_SENDWININCHANGE);
+        }
+
+        if (_desktopWallpaper == null) return false;
+
+        // NULL monitor id == every monitor (§4.3). File handle is already closed by the baker.
+        _desktopWallpaper.SetWallpaper(all ? null! : targetMonitorId, path);
+        _desktopWallpaper.SetPosition(span ? DesktopWallpaperPosition.Span : DesktopWallpaperPosition.Fill);
+
+        DebugLog.Log($"[NurAks-Wallpaper] ApplyBaked: target={targetMonitorId} span={span} path={path}");
+
+        // Read-back verification against the shell, not against our own argument.
+        _desktopWallpaper.GetMonitorDevicePathCount(out uint checkCount);
+        for (uint i = 0; i < checkCount; i++)
+        {
+            _desktopWallpaper.GetMonitorDevicePathAt(i, out IntPtr idPtr);
+            string id = Marshal.PtrToStringUni(idPtr) ?? string.Empty;
+            Marshal.FreeCoTaskMem(idPtr);
+
+            _desktopWallpaper.GetWallpaper(id, out IntPtr currentPtr);
+            if (currentPtr == IntPtr.Zero) continue;
+            string current = Marshal.PtrToStringUni(currentPtr) ?? string.Empty;
+            Marshal.FreeCoTaskMem(currentPtr);
+
+            if (string.Equals(current, path, StringComparison.OrdinalIgnoreCase))
+            {
+                DebugLog.Log($"[NurAks-Wallpaper] baked wallpaper verified on {id}");
+                return true;
+            }
+            DebugLog.Log($"[NurAks-Wallpaper] baked read-back mismatch on {id}: wanted '{path}', shell says '{current}'");
+        }
+        return false;
+    }
+
+    /// <summary>§4.2/§5 Revert: put back the exact paths and positions from a snapshot.</summary>
+    public bool RevertTo(WallpaperSnapshot? snapshot)
+    {
+        if (snapshot is null || !snapshot.IsValid) return false;
+
+        try
+        {
+            if (_apiMode == WallpaperApiMode.SystemParametersInfo)
+            {
+                var entry = snapshot.Monitors[0];
+                if (string.IsNullOrEmpty(entry.WallpaperPath)) return false;
+                return NativeMethods.SystemParametersInfo(
+                    NativeMethods.SPI_SETDESKWALLPAPER,
+                    0,
+                    entry.WallpaperPath,
+                    NativeMethods.SPIF_UPDATEINIFILE | NativeMethods.SPIF_SENDWININCHANGE);
+            }
+
+            if (_desktopWallpaper == null) return false;
+
+            foreach (var entry in snapshot.Monitors)
+            {
+                _desktopWallpaper.SetWallpaper(entry.MonitorId, entry.WallpaperPath ?? string.Empty);
+            }
+            try { _desktopWallpaper.SetPosition((DesktopWallpaperPosition)snapshot.Monitors[0].Position); }
+            catch (Exception ex) { DebugLog.Log($"[NurAks-Wallpaper] revert position failed: {ex.Message}"); }
+
+            if (_lastTempWallpaperPath != null)
+                try { File.Delete(_lastTempWallpaperPath); } catch { }
+
+            DebugLog.Log($"[NurAks-Wallpaper] reverted {snapshot.Monitors.Count} monitor(s) to their pre-apply state");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            DebugLog.LogError(ex, "RevertTo");
+            return false;
+        }
     }
 
     /// <summary>

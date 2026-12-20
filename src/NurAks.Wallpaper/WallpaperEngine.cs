@@ -356,6 +356,110 @@ public class WallpaperEngine : IWallpaperEngine, IDisposable
         }
     }
 
+    /// <summary>
+    /// §4.1 monitors sized in PHYSICAL pixels. Initialises the desktop service on demand so
+    /// the static-image page can lock its preview to the real monitor aspect without forcing
+    /// RenderMode=Desktop (which would start the live engine).
+    /// </summary>
+    public async Task<IReadOnlyList<DesktopMonitor>> GetMonitorsAsync()
+    {
+        try
+        {
+            if (_desktopWallpaper == null)
+            {
+                _desktopWallpaper = new DesktopWallpaperService();
+                await _desktopWallpaper.InitializeAsync();
+            }
+            _desktopMonitors = _desktopWallpaper.EnumerateMonitorsWithRect();
+            DebugLog.Log($"[NurAks-Wallpaper] monitors: {_desktopMonitors.Count} (" +
+                         string.Join(", ", _desktopMonitors.Select(m => $"{m.Width}x{m.Height}")) + ")");
+            return _desktopMonitors;
+        }
+        catch (Exception ex)
+        {
+            DebugLog.LogError(ex, "GetMonitorsAsync");
+            return Array.Empty<DesktopMonitor>();
+        }
+    }
+
+    /// <summary>
+    /// §4.3 apply a PNG that <see cref="WallpaperBaker"/> already baked to exact monitor
+    /// pixels. Geometry is decided at bake time — Windows is only asked to display a file
+    /// that is already the right size, which is why pan/zoom/rotation all survive.
+    /// </summary>
+    public async Task<bool> SetBakedWallpaperAsync(string bakedPath, string targetMonitorId = "ALL")
+    {
+        try
+        {
+            if (_desktopWallpaper == null)
+            {
+                _desktopWallpaper = new DesktopWallpaperService();
+                await _desktopWallpaper.InitializeAsync();
+            }
+            bool ok = _desktopWallpaper.ApplyBakedWallpaper(bakedPath, targetMonitorId);
+            DebugLog.Log($"[NurAks-Wallpaper] SetBakedWallpaper applied={ok} target={targetMonitorId} path={bakedPath}");
+            return ok;
+        }
+        catch (Exception ex)
+        {
+            DebugLog.LogError(ex, "SetBakedWallpaper");
+            return false;
+        }
+    }
+
+    /// <summary>The picture Windows currently shows, if it resolves to a real image file.</summary>
+    public async Task<string?> GetCurrentWallpaperPathAsync()
+    {
+        try
+        {
+            if (_desktopWallpaper == null)
+            {
+                _desktopWallpaper = new DesktopWallpaperService();
+                await _desktopWallpaper.InitializeAsync();
+            }
+            return _desktopWallpaper.GetCurrentWallpaperPath();
+        }
+        catch (Exception ex)
+        {
+            DebugLog.LogError(ex, "GetCurrentWallpaperPath");
+            return null;
+        }
+    }
+
+    /// <summary>§4.2 capture the desktop exactly as it is now, immediately before applying.</summary>
+    public async Task<WallpaperSnapshot?> TakeWallpaperSnapshotAsync()
+    {
+        try
+        {
+            if (_desktopWallpaper == null)
+            {
+                _desktopWallpaper = new DesktopWallpaperService();
+                await _desktopWallpaper.InitializeAsync();
+            }
+            return _desktopWallpaper.TakeSnapshot();
+        }
+        catch (Exception ex)
+        {
+            DebugLog.LogError(ex, "TakeWallpaperSnapshot");
+            return null;
+        }
+    }
+
+    /// <summary>§5 Revert button — one click back to the pre-apply desktop.</summary>
+    public async Task<bool> RevertWallpaperAsync(WallpaperSnapshot? snapshot)
+    {
+        await Task.CompletedTask;
+        try
+        {
+            return _desktopWallpaper?.RevertTo(snapshot) ?? false;
+        }
+        catch (Exception ex)
+        {
+            DebugLog.LogError(ex, "RevertWallpaper");
+            return false;
+        }
+    }
+
     public IReadOnlyList<WallpaperPatternInfo> GetAvailablePatterns() =>
         _controller.GetAvailablePatterns();
 

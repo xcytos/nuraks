@@ -197,6 +197,36 @@ public partial class WallpaperViewModel : ViewModelBase
     [ObservableProperty]
     private bool _staticMode = ImageState.Static;
 
+    // =====================================================================
+    //  §1 framing state — RESOLUTION-INDEPENDENT by contract. Pan is normalised
+    //  to [-1,1], zoom is a unit multiplier and rotation is degrees, so nothing
+    //  here is tied to a canvas size and the preview and baker cannot drift apart.
+    //  Pixel offsets are never stored and never passed to the backend.
+    // =====================================================================
+    [ObservableProperty] private WallpaperFitMode _fitMode = WallpaperFitMode.Fill;
+    [ObservableProperty] private double _zoom = 1.0;
+    [ObservableProperty] private double _panX;
+    [ObservableProperty] private double _panY;
+    [ObservableProperty] private int _rotation;
+    [ObservableProperty] private bool _flipH;
+    [ObservableProperty] private int _blurStrength = 35;
+    [ObservableProperty] private double _blurDim = 0.25;
+    [ObservableProperty] private string _targetMonitorId = WallpaperFraming.MonitorAll;
+
+    /// <summary>§5 Revert is enabled from the moment an apply succeeds.</summary>
+    [ObservableProperty] private bool _canRevert;
+
+    /// <summary>Last bake telemetry, e.g. "baked 1920x1080 in 142 ms".</summary>
+    [ObservableProperty] private string _bakeStatus = string.Empty;
+
+    /// <summary>§4.1 monitors in physical pixels; the preview locks its aspect to the selected one.</summary>
+    public ObservableCollection<DesktopMonitor> Monitors { get; } = new();
+
+    [ObservableProperty] private DesktopMonitor? _selectedMonitor;
+
+    /// <summary>§4.2 desktop state captured immediately before the last apply.</summary>
+    private WallpaperSnapshot? _lastSnapshot;
+
     // Persisted: without this a restart clears ImagePath, the preview guard stops matching and
     // the page silently falls back to showing the last live pattern in Static mode.
     private static readonly (string? Path, bool Static) ImageState = LoadImageState();
@@ -337,7 +367,86 @@ public partial class WallpaperViewModel : ViewModelBase
         StatusMessage = "Original background restored";
     }
 
-    /// <summary>Static-mode Apply: write the staged picture as the Windows desktop background.</summary>
+    /// <summary>§1 snapshot the current UI framing into the shared, clamped contract.</summary>
+    public WallpaperFraming BuildFraming() => new WallpaperFraming
+    {
+        SourcePath = ImagePath ?? string.Empty,
+        TargetMonitorId = TargetMonitorId,
+        FitMode = FitMode,
+        Zoom = Zoom,
+        PanX = PanX,
+        PanY = PanY,
+        Rotation = Rotation,
+        FlipH = FlipH,
+        BgColor = $"#{BackgroundColor.R:X2}{BackgroundColor.G:X2}{BackgroundColor.B:X2}",
+        BlurStrength = BlurStrength,
+        BlurDim = BlurDim,
+    };
+
+    /// <summary>
+    /// §4.1 pull the real monitor sizes. GetMonitorsAsync initialises the desktop service on
+    /// demand, so this works without forcing RenderMode=Desktop (which would start the live
+    /// engine just to measure a screen).
+    /// </summary>
+    public async Task LoadMonitorsAsync()
+    {
+        if (_engine is not WallpaperEngine engine) return;
+        try
+        {
+            var list = await engine.GetMonitorsAsync();
+            Monitors.Clear();
+            foreach (var m in list) Monitors.Add(m);
+            if (SelectedMonitor is null && Monitors.Count > 0) SelectedMonitor = Monitors[0];
+            if (SelectedMonitor is not null)
+                TargetMonitorId = string.IsNullOrEmpty(SelectedMonitor.MonitorID)
+                    ? WallpaperFraming.MonitorAll
+                    : SelectedMonitor.MonitorID;
+        }
+        catch (Exception ex)
+        {
+            DebugLog.LogError(ex, "LoadMonitors");
+        }
+    }
+
+    /// <summary>The picture Windows currently shows, if it resolves to a real image file.</summary>
+    public async Task<string?> GetCurrentWallpaperAsync()
+    {
+        if (_engine is not WallpaperEngine engine) return null;
+        return await engine.GetCurrentWallpaperPathAsync();
+    }
+
+    /// <summary>
+    /// Puts an existing picture (typically the desktop's current background) into the last-10
+    /// strip WITHOUT staging it — showing it in Recents must not change the preview or the
+    /// mode. AddRecent prunes missing files and dedupes, so this is idempotent.
+    /// </summary>
+    public void SurfaceRecent(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !System.IO.File.Exists(path)) return;
+        AddRecent(path);
+    }
+
+    /// <summary>§5 Revert button — one click back to the desktop as it was before the apply.</summary>
+    [RelayCommand]
+    private async Task RevertWallpaperAsync()
+    {
+        if (_engine is not WallpaperEngine engine)
+        {
+            StatusMessage = "Wallpaper engine unavailable";
+            return;
+        }
+
+        bool ok = await engine.RevertWallpaperAsync(_lastSnapshot);
+        StatusMessage = ok ? "Reverted to the previous wallpaper" : "Nothing to revert yet";
+        if (ok) CanRevert = false;
+    }
+
+    /// <summary>
+    /// §3+§4 static Apply: BAKE the framing into exact monitor pixels, then hand the PNG to
+    /// IDesktopWallpaper. Windows never has to interpret pan/zoom/rotation itself — the only
+    /// way those survive — and the file is a uniquely named lossless PNG, so the shell cannot
+    /// skip the refresh by caching on the path (§6).
+    /// </summary>
     private async Task ApplyStaticImageAsync()
     {
         try
@@ -362,10 +471,52 @@ public partial class WallpaperViewModel : ViewModelBase
                 DebugLog.Log("[WallpaperViewModel] live engine stopped to show the static image");
             }
 
-            bool ok = await engine.SetStaticImageAsync(ImagePath);
+            var framing = BuildFraming();
+
+            var monitors = await engine.GetMonitorsAsync();
+            var target = monitors.FirstOrDefault(m => m.MonitorID == TargetMonitorId) ?? monitors.FirstOrDefault();
+            if (target is null || target.Width <= 0 || target.Height <= 0)
+            {
+                StatusMessage = "No monitor with a usable size was detected";
+                return;
+            }
+
+            int index = 0;
+            for (int i = 0; i < monitors.Count; i++)
+                if (ReferenceEquals(monitors[i], target)) { index = i; break; }
+
+            // §4.2 capture the CURRENT desktop first, so Revert restores exactly what the
+            // user had — not what the app happened to see at startup.
+            var snapshot = await engine.TakeWallpaperSnapshotAsync();
+            if (snapshot is { IsValid: true })
+            {
+                _lastSnapshot = snapshot;
+                CanRevert = true;
+            }
+
+            BakeResult bake;
+            try
+            {
+                bake = await WallpaperBaker.BakeAsync(
+                    framing, target.Width, target.Height, index,
+                    string.IsNullOrEmpty(target.MonitorID) ? WallpaperFraming.MonitorAll : target.MonitorID);
+            }
+            catch (Exception bakeEx)
+            {
+                DebugLog.LogError(bakeEx, "BakeStaticImage");
+                StatusMessage = $"Bake failed: {bakeEx.Message}";
+                return;
+            }
+
+            bool ok = await engine.SetBakedWallpaperAsync(bake.Path, framing.TargetMonitorId);
             if (ok) AddRecent(ImagePath);
+
+            BakeStatus = ok
+                ? $"baked {bake.Width}x{bake.Height} in {bake.ElapsedMs} ms"
+                : "baked, but the shell did not confirm the new path";
+
             StatusMessage = ok
-                ? $"Wallpaper image applied — {System.IO.Path.GetFileName(ImagePath)}"
+                ? $"Wallpaper applied — {System.IO.Path.GetFileName(ImagePath)} ({FitMode})"
                 : "Could not apply that image (the shell refused it)";
             OnPropertyChanged(nameof(GovernorStatus));
         }

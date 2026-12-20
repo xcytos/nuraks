@@ -10,6 +10,8 @@ using NurAks.Common.Interfaces;
 using NurAks.Common.Models;
 using NurAks.Dashboard.Controls;
 using NurAks.Dashboard.ViewModels;
+using NurAks.Wallpaper;
+using Microsoft.UI.Xaml.Input;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
@@ -32,6 +34,17 @@ public sealed partial class WallpaperPage : Page
     private readonly DispatcherTimer _previewTimer = new() { Interval = TimeSpan.FromMilliseconds(1000.0 / 15) };
     private Border? _selectedCard;
     private DispatcherTimer? _tempTestTimer;
+
+    // ---- §5 framing preview state
+    /// <summary>Preview viewport height; width is derived from the selected monitor's aspect.</summary>
+    private const double PreviewHeight = 340;
+    private bool _framingRendering;
+    private bool _framingDirty;
+    private int _lastImageW;
+    private int _lastImageH;
+    private InMemoryRandomAccessStream? _framingStream;
+    private bool _dragging;
+    private Windows.Foundation.Point _dragLast;
 
     public WallpaperPage()
     {
@@ -65,26 +78,32 @@ public sealed partial class WallpaperPage : Page
             PopulatePatterns();
             DebugLog.Log("[DEBUG] WallpaperPage: PopulatePatterns done, children = " + PatternGallery.Children.Count);
 
-            // Default: select first pattern for preview only.
-            if (ViewModel.AvailablePatterns.Count > 0)
+            // Default: select first pattern for preview only — LIVE mode. Static mode must
+            // not touch pattern state at all (no pattern data on the image page).
+            if (!ViewModel.StaticMode && ViewModel.AvailablePatterns.Count > 0)
             {
                 ViewModel.SelectPatternCommand.Execute(ViewModel.AvailablePatterns[0].Id);
             }
 
-            DebugLog.Log("[DEBUG] WallpaperPage: calling UpdateFpsDisplay()...");
-            UpdateFpsDisplay();
-
-            DebugLog.Log("[DEBUG] WallpaperPage: starting preview timer...");
-            _previewTimer.Start();
+            // Preview box, 15 FPS timer and engine strip are driven by ONE mode-aware routine.
+            DebugLog.Log("[DEBUG] WallpaperPage: SyncPreviewMode() ...");
+            SyncPreviewMode();
             _loading = false;
             DebugLog.Log("[DEBUG] WallpaperPage: OnLoaded EXIT (hardware connecting in background)");
 
             _ = RefreshRecentsAsync();
 
-            // Coming back in Static mode: the preview box must show the stored image, not the
-            // live pattern the timer would otherwise draw.
-            if (ViewModel.StaticMode && !string.IsNullOrEmpty(ViewModel.ImagePath))
-                _ = ShowImagePreviewAsync(ViewModel.ImagePath);
+            // P-017: the desktop's CURRENT background is an image too — surface it in the
+            // recents strip (display only; it is not staged and does not flip the mode).
+            _ = SeedCurrentWallpaperAsync();
+
+            // Static mode on load: lock the preview to the real monitor and draw the staged
+            // picture with the baker (Live mode leaves the pattern preview running instead).
+            if (ViewModel.StaticMode)
+            {
+                ApplyFitModeUi();
+                _ = ShowImagePreviewAsync(ViewModel.ImagePath ?? string.Empty);
+            }
         }
         catch (Exception ex)
         {
@@ -96,10 +115,11 @@ public sealed partial class WallpaperPage : Page
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        _fpsCts?.Cancel();
         _previewTimer.Stop();
         _previewStream?.Dispose();
         _previewStream = null;
+        _framingStream?.Dispose();
+        _framingStream = null;
     }
 
     private void PopulatePatterns()
@@ -149,6 +169,9 @@ public sealed partial class WallpaperPage : Page
 
     private void SelectPatternCard(WallpaperPatternInfo pattern, Border card)
     {
+        // Static image page: the gallery is hidden, but never let a stray tap select a
+        // pattern while the page is Static (pattern data must not reach this page).
+        if (ViewModel.StaticMode) return;
         DebugLog.Log($"[DEBUG] SelectPatternCard: ENTER for '{pattern.Name}'");
         if (_selectedCard != null && _selectedCard != card)
         {
@@ -190,9 +213,10 @@ public sealed partial class WallpaperPage : Page
         try
         {
             DebugLog.Log($"[DEBUG] RefreshPreview: ENTER, SelectedPatternId={ViewModel.SelectedPatternId}");
-            // Static mode with a staged picture: the preview shows THAT picture and the
-            // 15 FPS pattern timer must not overwrite it.
-            if (ViewModel.StaticMode && !string.IsNullOrEmpty(ViewModel.ImagePath)) return;
+            // STATIC MODE NEVER RENDERS A PATTERN — with or without a staged picture. The old
+            // guard only bailed when an image was already staged, so a Static page with no image
+            // kept drawing live patterns into the box: pattern data leaking onto the image page.
+            if (ViewModel.StaticMode) return;
 
             if (string.IsNullOrEmpty(ViewModel.SelectedPatternId))
             {
@@ -230,6 +254,14 @@ public sealed partial class WallpaperPage : Page
             stream.Seek(0);
             DebugLog.Log($"[DEBUG] RefreshPreview: encoded PNG, stream size = {stream.Size} bytes");
 
+            // The switch can flip while we were awaiting the encoder — never land a pattern
+            // frame on a page that has already gone Static.
+            if (ViewModel.StaticMode)
+            {
+                stream.Dispose();
+                return;
+            }
+
             _previewStream?.Dispose();
 
             var bitmap = new BitmapImage();
@@ -250,6 +282,301 @@ public sealed partial class WallpaperPage : Page
         {
             _previewRendering = false;
         }
+    }
+
+    // =====================================================================
+    //  §5 MONITOR-LOCKED FRAMING PREVIEW
+    //
+    //  The preview is rendered by WallpaperBaker.RenderPreviewAsync at viewport size — the
+    //  identical code path that produces the desktop file. Geometry therefore cannot drift:
+    //  there is only one implementation of §2 in the product.
+    // =====================================================================
+
+    /// <summary>Locks the preview frame to the SELECTED monitor's aspect ratio (§5).</summary>
+    private async Task SizePreviewToMonitorAsync()
+    {
+        if (ViewModel is null || FramingHost is null) return;
+
+        if (ViewModel.Monitors.Count == 0)
+            await ViewModel.LoadMonitorsAsync();
+
+        PopulateMonitorCombo();
+        ApplyMonitorAspect();
+    }
+
+    private void PopulateMonitorCombo()
+    {
+        if (MonitorCombo is null || ViewModel is null) return;
+
+        int previous = MonitorCombo.SelectedIndex;
+        MonitorCombo.Items.Clear();
+        for (int i = 0; i < ViewModel.Monitors.Count; i++)
+        {
+            var m = ViewModel.Monitors[i];
+            string label = m.Width > 0 ? $"{i + 1}: {m.Width}×{m.Height}" : $"{i + 1}";
+            if (m.IsPrimary) label += " (primary)";
+            MonitorCombo.Items.Add(new ComboBoxItem { Content = label, Tag = m });
+        }
+        if (MonitorCombo.Items.Count > 0)
+            MonitorCombo.SelectedIndex =
+                previous >= 0 && previous < MonitorCombo.Items.Count ? previous : 0;
+    }
+
+    private void ApplyMonitorAspect()
+    {
+        if (FramingHost is null) return;
+
+        var mon = ViewModel?.SelectedMonitor;
+        int mw = mon?.Width ?? 0, mh = mon?.Height ?? 0;
+        if (mw <= 0 || mh <= 0) { mw = 16; mh = 9; }
+
+        // §5 the frame's aspect is locked strictly to the monitor. Because every framing
+        // value is normalised, identical ratios mean identical crops at any size — which is
+        // what lets a 604x340 DIP preview represent a 1920x1080 physical bake exactly.
+        double w = Math.Round(PreviewHeight * mw / (double)mh);
+        FramingHost.Width = w;
+        FramingHost.Height = PreviewHeight;
+        PositionSafeZone();
+    }
+
+    /// <summary>§5 mock taskbar (48px) and icon column, scaled from physical to preview DIPs.</summary>
+    private void PositionSafeZone()
+    {
+        if (SafeZoneCanvas is null || FramingHost is null) return;
+
+        double vw = FramingHost.Width, vh = FramingHost.Height;
+        SafeZoneCanvas.Width = vw;
+        SafeZoneCanvas.Height = vh;
+
+        var mon = ViewModel?.SelectedMonitor;
+        int mw = mon?.Width ?? 0, mh = mon?.Height ?? 0;
+        if (mw <= 0 || mh <= 0) { mw = 1920; mh = 1080; }
+
+        double taskbarH = Math.Max(6, 48.0 * vh / mh);
+        SafeTaskbar.Width = vw;
+        SafeTaskbar.Height = taskbarH;
+        SafeTaskbar.SetValue(Canvas.TopProperty, vh - taskbarH);
+
+        double iconW = Math.Max(12, 96.0 * vw / mw);
+        SafeIcons.Width = iconW;
+        SafeIcons.Height = vh;
+        SafeIcons.SetValue(Canvas.LeftProperty, 0);
+        SafeIcons.SetValue(Canvas.TopProperty, 0);
+    }
+
+    /// <summary>Renders the current framing into the locked preview box.</summary>
+    private async Task RenderFramingPreviewAsync()
+    {
+        if (ViewModel is null || FramedImage is null || FramingHost is null) return;
+        if (!ViewModel.StaticMode) return;
+
+        // Coalesce: a drag fires far faster than a bake completes.
+        if (_framingRendering) { _framingDirty = true; return; }
+        _framingRendering = true;
+        try
+        {
+            var framing = ViewModel.BuildFraming();
+            if (string.IsNullOrWhiteSpace(framing.SourcePath) || !File.Exists(framing.SourcePath))
+            {
+                FramedImage.Visibility = Visibility.Collapsed;
+                PreviewHint.Visibility = Visibility.Visible;
+                MetaText.Text = "No image selected";
+                OrientationHint.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            int vw = (int)Math.Round(FramingHost.Width);
+            int vh = (int)Math.Round(FramingHost.Height);
+            if (vw <= 0 || vh <= 0) return;
+
+            var result = await WallpaperBaker.RenderPreviewAsync(framing, vw, vh);
+            _lastImageW = result.ImageWidth;
+            _lastImageH = result.ImageHeight;
+
+            var stream = new InMemoryRandomAccessStream();
+            var writer = new DataWriter(stream);
+            writer.WriteBytes(result.Png);
+            await writer.StoreAsync();
+            stream.Seek(0);
+
+            var bitmap = new BitmapImage();
+            bitmap.SetSource(stream);
+
+            _framingStream?.Dispose();
+            _framingStream = stream;
+
+            FramedImage.Source = bitmap;
+            FramedImage.Visibility = Visibility.Visible;
+            PreviewHint.Visibility = Visibility.Collapsed;
+
+            UpdateMetadata(framing, result.ImageWidth, result.ImageHeight);
+            PositionSafeZone();
+        }
+        catch (Exception ex)
+        {
+            DebugLog.LogError(ex, "RenderFramingPreview");
+            PreviewHint.Visibility = Visibility.Visible;
+            PreviewHint.Text = $"Preview failed: {ex.Message}";
+        }
+        finally
+        {
+            _framingRendering = false;
+            if (_framingDirty)
+            {
+                _framingDirty = false;
+                _ = RenderFramingPreviewAsync();
+            }
+        }
+    }
+
+    /// <summary>§5 "filename • W×H • Portrait/Landscape" plus the orientation suggestion pill.</summary>
+    private void UpdateMetadata(WallpaperFraming framing, int imageW, int imageH)
+    {
+        string name = System.IO.Path.GetFileName(framing.SourcePath);
+        string orientation = WallpaperFramer.OrientationLabel(imageW, imageH);
+        MetaText.Text = $"{name} • {imageW}×{imageH} • {orientation}";
+
+        var mon = ViewModel?.SelectedMonitor;
+        int mw = mon?.Width ?? 0, mh = mon?.Height ?? 0;
+        bool hint = mw > 0 && mh > 0 && WallpaperFramer.NeedsOrientationHint(imageW, imageH, mw, mh);
+        OrientationHint.Visibility = hint ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Keeps the Fit-segmented UI and the background-colour button in sync with the mode.</summary>
+    private void ApplyFitModeUi()
+    {
+        if (ViewModel is null) return;
+
+        bool contain = ViewModel.FitMode is WallpaperFitMode.Fit or WallpaperFitMode.Center;
+        if (StaticBgButton is not null)
+            StaticBgButton.Visibility = contain ? Visibility.Visible : Visibility.Collapsed;
+        if (StaticBgPreview is not null)
+            StaticBgPreview.Background = new SolidColorBrush(ViewModel.BackgroundColor);
+        if (ZoomSlider is not null)
+            ZoomSlider.IsEnabled = ViewModel.FitMode == WallpaperFitMode.Fill;
+    }
+
+    // ---- §5 quick controls -------------------------------------------------
+
+    private void FitMode_Click(object sender, RoutedEventArgs e)
+    {
+        if (_loading || ViewModel is null) return;
+        if (sender is not ToggleButton btn || btn.Tag is not string tag) return;
+        if (btn.Parent is not StackPanel row) return;
+
+        foreach (var child in row.Children)
+            if (child is ToggleButton other && !ReferenceEquals(other, btn))
+                other.IsChecked = false;
+        btn.IsChecked = true;
+
+        if (!Enum.TryParse<WallpaperFitMode>(tag, out var mode)) return;
+        ViewModel.FitMode = mode;
+        ApplyFitModeUi();
+        _ = RenderFramingPreviewAsync();
+    }
+
+    private void Align_Click(object sender, RoutedEventArgs e)
+    {
+        if (_loading || ViewModel is null) return;
+        if (sender is not FrameworkElement fe || fe.Tag is not string tag) return;
+        if (!double.TryParse(tag, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var panY)) return;
+
+        ViewModel.PanY = panY; // §5 snap panY to -1 / 0 / +1
+        _ = RenderFramingPreviewAsync();
+    }
+
+    private void ZoomSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_loading || ViewModel is null) return;
+        ViewModel.Zoom = e.NewValue / 100.0; // slider is 100%–300%, contract wants a unit zoom
+        if (ZoomLabel is not null) ZoomLabel.Text = $"{(int)e.NewValue}%";
+        _ = RenderFramingPreviewAsync();
+    }
+
+    private void Rotate_Click(object sender, RoutedEventArgs e)
+    {
+        if (_loading || ViewModel is null) return;
+        ViewModel.Rotation = (ViewModel.Rotation + 90) % 360; // §1 restricted to 0|90|180|270
+        _ = RenderFramingPreviewAsync();
+    }
+
+    // Wired to Click, not Toggled: WinUI's ToggleButton has no Toggled event.
+    private void FlipToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (_loading || ViewModel is null) return;
+        ViewModel.FlipH = FlipToggle?.IsChecked == true;
+        _ = RenderFramingPreviewAsync();
+    }
+
+    private void SafeZone_Changed(object sender, RoutedEventArgs e)
+    {
+        if (SafeZoneCanvas is null) return;
+        bool on = SafeZoneCheck?.IsChecked == true;
+        SafeZoneCanvas.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        if (on) PositionSafeZone();
+    }
+
+    private void Monitor_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || ViewModel is null) return;
+        if (MonitorCombo?.SelectedItem is not ComboBoxItem item || item.Tag is not DesktopMonitor mon)
+            return;
+
+        ViewModel.SelectedMonitor = mon;
+        ViewModel.TargetMonitorId = string.IsNullOrEmpty(mon.MonitorID)
+            ? WallpaperFraming.MonitorAll
+            : mon.MonitorID;
+
+        ApplyMonitorAspect();
+        _ = RenderFramingPreviewAsync();
+    }
+
+    // ---- §5 drag to pan ----------------------------------------------------
+
+    private void FramingHost_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (_loading || ViewModel is null || !ViewModel.StaticMode) return;
+        if (string.IsNullOrEmpty(ViewModel.ImagePath)) return;
+
+        _dragging = true;
+        _dragLast = e.GetCurrentPoint(FramingHost).Position;
+        FramingHost.CapturePointer(e.Pointer);
+        e.Handled = true;
+    }
+
+    private void FramingHost_PointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_dragging || ViewModel is null || FramingHost is null) return;
+
+        var pos = e.GetCurrentPoint(FramingHost).Position;
+        double dx = pos.X - _dragLast.X;
+        double dy = pos.Y - _dragLast.Y;
+        if (Math.Abs(dx) < 0.5 && Math.Abs(dy) < 0.5) return;
+        _dragLast = pos;
+
+        var framing = ViewModel.BuildFraming();
+        double vw = FramingHost.Width, vh = FramingHost.Height;
+        if (vw <= 0 || vh <= 0 || _lastImageW <= 0) return;
+
+        // The overflow that bounds the drag comes from the SAME framer the baker used.
+        var rect = WallpaperFramer.Compute(framing.FitMode, _lastImageW, _lastImageH,
+            vw, vh, framing.Zoom, framing.PanX, framing.PanY);
+        var (panX, panY) = WallpaperFramer.PanFromDrag(
+            framing.PanX, framing.PanY, dx, dy, rect.OverflowX, rect.OverflowY);
+
+        if (panX == framing.PanX && panY == framing.PanY) return;
+        ViewModel.PanX = panX;
+        ViewModel.PanY = panY;
+        _ = RenderFramingPreviewAsync();
+        e.Handled = true;
+    }
+
+    private void FramingHost_PointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_dragging) return;
+        _dragging = false;
+        try { FramingHost.ReleasePointerCapture(e.Pointer); } catch { /* already released */ }
     }
 
     private void OpacitySlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
@@ -356,29 +683,25 @@ public sealed partial class WallpaperPage : Page
     private void ClearImageButton_Click(object sender, RoutedEventArgs e)
     {
         ViewModel.ClearImageCommand.Execute(null);
-        ImagePreview.Source = null;
-        ImagePreview.Visibility = Visibility.Collapsed;
-        ImagePlaceholder.Visibility = Visibility.Visible;
         ImagePathText.Text = "No image selected — the desktop keeps its current background.";
+        _ = RenderFramingPreviewAsync(); // back to the empty-state hint
         StatusText.Text = ViewModel.StatusMessage;
     }
 
-    /// <summary>Shows a staged picture in the Live Preview box (decodes via WinRT so the
-    /// stream stays valid for lazy decode).</summary>
+    /// <summary>
+    /// §5 shows a staged picture in the MONITOR-LOCKED preview. There is no second thumbnail
+    /// and no hand-rolled bitmap path: the frame is rendered by WallpaperBaker at preview
+    /// resolution, so the pixels on screen are produced by the same code that bakes the file
+    /// Windows receives. That identity — not a matching formula copied twice — is the
+    /// WYSIWYG guarantee.
+    /// </summary>
     private async Task ShowImagePreviewAsync(string path)
     {
         try
         {
-            var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(path);
-            using (var stream = await file.OpenAsync(Windows.Storage.FileAccessMode.Read))
-            {
-                var bitmap = new BitmapImage();
-                bitmap.SetSource(stream);
-                ImagePreview.Source = bitmap;
-            }
-            ImagePreview.Visibility = Visibility.Visible;
-            ImagePlaceholder.Visibility = Visibility.Collapsed;
-            ImagePathText.Text = path;
+            await SizePreviewToMonitorAsync();
+            if (!string.IsNullOrEmpty(path)) ImagePathText.Text = path;
+            await RenderFramingPreviewAsync();
         }
         catch (Exception ex)
         {
@@ -433,6 +756,29 @@ public sealed partial class WallpaperPage : Page
         RecentPanel.Visibility = RecentList.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    /// <summary>
+    /// P-017 asks for the current desktop background to appear in Recents. It is read from
+    /// the shell (IDesktopWallpaper per monitor, SPI fallback), added to the last-10 list and
+    /// the strip is rebuilt — display only, nothing is staged.
+    /// </summary>
+    private async Task SeedCurrentWallpaperAsync()
+    {
+        try
+        {
+            if (ViewModel is null) return;
+            string? current = await ViewModel.GetCurrentWallpaperAsync();
+            if (string.IsNullOrWhiteSpace(current)) return;
+
+            ViewModel.SurfaceRecent(current);
+            DebugLog.Log($"[WallpaperPage] current wallpaper surfaced in recents: {current}");
+            await RefreshRecentsAsync();
+        }
+        catch (Exception ex)
+        {
+            DebugLog.LogError(ex, "SeedCurrentWallpaper");
+        }
+    }
+
     /// <summary>Clicking a recent thumbnail stages it (and flips to Static) and previews it.</summary>
     private async Task SelectRecentAsync(string path)
     {
@@ -443,31 +789,92 @@ public sealed partial class WallpaperPage : Page
     }
 
     /// <summary>
+    /// Single source of truth for what the preview box shows, driven by the Live/Static switch.
+    ///
+    /// LIVE   -> the 15 FPS pattern timer runs and RefreshPreview draws the selected pattern.
+    /// STATIC -> the timer is stopped, every pattern frame is dropped and the box shows the
+    ///           staged picture (or a static placeholder). No FPS readout, no governor strip
+    ///           and no pattern pixels survive here — this is what "no pattern data leak on
+    ///           the static image page" means in code.
+    /// </summary>
+    private void SyncPreviewMode()
+    {
+        if (ViewModel is null || PreviewImage is null || PreviewPlaceholder is null ||
+            PreviewPlaceholderText is null || TierText is null || PreviewLoading is null)
+            return;
+
+        bool stat = ViewModel.StaticMode;
+
+        // Engine telemetry (governor / FPS) is Live-only.
+        TierText.Visibility = stat ? Visibility.Collapsed : Visibility.Visible;
+
+        // §5: ONE preview frame. In Static the pattern preview box is hidden entirely and the
+        // monitor-locked framing preview inside the image card takes over.
+        if (PreviewContainer is not null)
+            PreviewContainer.Visibility = stat ? Visibility.Collapsed : Visibility.Visible;
+
+        if (stat)
+        {
+            _previewTimer.Stop();
+            DropPatternFrame();
+            PreviewLoading.Visibility = Visibility.Collapsed;
+
+            if (!string.IsNullOrEmpty(ViewModel.ImagePath))
+            {
+                PreviewPlaceholder.Visibility = Visibility.Collapsed;
+                _ = ShowImagePreviewAsync(ViewModel.ImagePath);
+            }
+            else
+            {
+                PreviewPlaceholderText.Text = "Choose an image to preview";
+                PreviewPlaceholder.Visibility = Visibility.Visible;
+            }
+        }
+        else
+        {
+            // Back to Live: clear the staged picture out of the box and resume pattern frames.
+            PreviewImage.Source = null;
+            PreviewPlaceholderText.Text = "Select a pattern to preview";
+            PreviewPlaceholder.Visibility = Visibility.Visible;
+            PreviewLoading.Visibility = Visibility.Collapsed;
+            _previewTimer.Stop();
+            _previewTimer.Start();
+            RefreshPreview();
+        }
+    }
+
+    /// <summary>Releases the pattern preview frame so no live-pattern pixels stay in the box.</summary>
+    private void DropPatternFrame()
+    {
+        _previewStream?.Dispose();
+        _previewStream = null;
+        _previewBitmap = null;
+        PreviewImage.Source = null;
+    }
+
+    /// <summary>
     /// Live/Static switch: Static hides the pattern-only controls so Apply is unambiguous —
     /// in Static mode it writes the picked picture, in Live mode it drives the pattern engine.
     /// </summary>
     private void ModeSwitch_Toggled(object sender, RoutedEventArgs e)
     {
-        if (SettingsGrid is null || ApplyButton is null || ImagePreview is null) return;
+        if (SettingsGrid is null || ApplyButton is null || FramedImage is null) return;
 
         bool stat = ViewModel.StaticMode;
         SettingsGrid.Visibility = stat ? Visibility.Collapsed : Visibility.Visible;
         ImageCard.Visibility = stat ? Visibility.Visible : Visibility.Collapsed;
         ApplyButton.Content = stat ? "Apply Image" : "Apply Wallpaper";
 
-        // Static mode must SHOW the staged image — otherwise the preview keeps whatever the
-        // 15 FPS pattern timer last drew, which reads as "my image was ignored".
-        if (stat && !string.IsNullOrEmpty(ViewModel.ImagePath))
+        // Preview box, timer, placeholder text and engine strip: one mode-aware routine.
+        SyncPreviewMode();
+
+        if (stat)
         {
-            _ = ShowImagePreviewAsync(ViewModel.ImagePath);
+            // Entering Static: lock the frame to the monitor and draw the staged picture.
+            ApplyFitModeUi();
+            _ = ShowImagePreviewAsync(ViewModel.ImagePath ?? string.Empty);
         }
-        else if (stat)
-        {
-            ImagePreview.Source = null;
-            ImagePreview.Visibility = Visibility.Collapsed;
-            ImagePlaceholder.Visibility = Visibility.Visible;
-            ImagePathText.Text = "No image selected — the desktop keeps its current background.";
-        }
+
         StatusText.Text = stat
             ? (string.IsNullOrEmpty(ViewModel.ImagePath)
                 ? "Static mode — choose an image, then press Apply"
@@ -479,6 +886,15 @@ public sealed partial class WallpaperPage : Page
     {
         await ViewModel.ApplyWallpaperConfigCommand.ExecuteAsync(null);
         await RefreshRecentsAsync();
+        if (BakeStatusText is not null) BakeStatusText.Text = ViewModel.BakeStatus;
+    }
+
+    /// <summary>§5 Revert — restores the snapshot taken immediately before the last apply.</summary>
+    private async void RevertButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel is null) return;
+        await ViewModel.RevertWallpaperCommand.ExecuteAsync(null);
+        if (BakeStatusText is not null) BakeStatusText.Text = string.Empty;
     }
 
     private void ToggleToggle_Click(object sender, RoutedEventArgs e)
@@ -511,16 +927,6 @@ public sealed partial class WallpaperPage : Page
         }
     }
 
-    private void FpsCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_loading) return;
-        if (FpsCombo.SelectedItem is ComboBoxItem item &&
-            int.TryParse(item.Tag?.ToString(), out var fps))
-        {
-            ViewModel.TargetFps = fps;
-        }
-    }
-
     private void GovernorModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loading) return;
@@ -539,23 +945,6 @@ public sealed partial class WallpaperPage : Page
         {
             ViewModel.RenderMode = mode;
         }
-    }
-
-    private CancellationTokenSource? _fpsCts;
-
-    private async void UpdateFpsDisplay()
-    {
-        _fpsCts = new CancellationTokenSource();
-        try
-        {
-            while (!_fpsCts.Token.IsCancellationRequested)
-            {
-                await Task.Delay(500, _fpsCts.Token);
-                FpsText.Text = $"FPS: {ViewModel.CurrentFps:F0}";
-                StatusText.Text = ViewModel.StatusMessage;
-            }
-        }
-        catch { /* ignore */ }
     }
 
     private async void BgColorButton_Click(object sender, RoutedEventArgs e)
@@ -577,6 +966,10 @@ public sealed partial class WallpaperPage : Page
         if (BgColorPreview != null)
         {
             BgColorPreview.Background = new SolidColorBrush(ViewModel.BackgroundColor);
+        }
+        if (StaticBgPreview != null)
+        {
+            StaticBgPreview.Background = new SolidColorBrush(ViewModel.BackgroundColor);
         }
     }
 }
