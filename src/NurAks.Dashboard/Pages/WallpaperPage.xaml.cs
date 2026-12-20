@@ -805,8 +805,10 @@ public sealed partial class WallpaperPage : Page
 
         bool stat = ViewModel.StaticMode;
 
-        // Engine telemetry (governor / FPS) is Live-only.
+        // Engine telemetry (governor / FPS / layer capability) is Live-only.
         TierText.Visibility = stat ? Visibility.Collapsed : Visibility.Visible;
+        if (LayerText is not null)
+            LayerText.Visibility = stat ? Visibility.Collapsed : Visibility.Visible;
 
         // §5: ONE preview frame. In Static the pattern preview box is hidden entirely and the
         // monitor-locked framing preview inside the image card takes over.

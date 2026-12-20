@@ -157,6 +157,28 @@ public class SwapChainDesktopRenderer : IDisposable
     }
 
     /// <summary>
+    /// Capability contract read-out: whether the live wallpaper is provably behind the icon
+    /// layer on every attached monitor. This is what the Dashboard shows, so an update that
+    /// reorganises the shell is VISIBLE rather than silently wrong.
+    /// </summary>
+    public string LayerStatus
+    {
+        get
+        {
+            if (_targets.Count == 0) return "Not attached";
+            string? first = null;
+            bool mixed = false;
+            foreach (var target in _targets)
+            {
+                string s = target.DesktopLayer.LayerStatus;
+                if (first is null) first = s;
+                else if (!string.Equals(s, first, StringComparison.Ordinal)) mixed = true;
+            }
+            return mixed ? first + " · mixed" : first ?? "Not attached";
+        }
+    }
+
+    /// <summary>
     /// F8: (re)bind the swap chain when the host HWND changes. A4 explorer recovery recreates
     /// the host window, which invalidates the WindowId the chain was created for. One attempt
     /// per HWND, so a failing bind never turns into an exception every frame.

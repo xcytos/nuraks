@@ -407,6 +407,24 @@ public class WallpaperEngine : IWallpaperEngine, IDisposable
         }
     }
 
+    /// <summary>
+    /// Capability contract for the Dashboard: where the live wallpaper sits relative to the
+    /// icon layer and whether that placement is PROVEN. "Unsupported" means the shell
+    /// structure could not be identified, in which case the engine refuses to claim a live
+    /// wallpaper instead of guessing — the graceful-degradation half of the contract.
+    /// </summary>
+    public string LayerStatus
+    {
+        get
+        {
+            string? desktop = _swapChainRenderer?.LayerStatus;
+            if (!string.IsNullOrEmpty(desktop) && desktop != "Not attached") return desktop;
+            return _controller.Config.RenderMode == WallpaperRenderMode.Desktop
+                ? "Unsupported · live wallpaper unavailable"
+                : "Overlay underlay (z-order not proven)";
+        }
+    }
+
     /// <summary>The picture Windows currently shows, if it resolves to a real image file.</summary>
     public async Task<string?> GetCurrentWallpaperPathAsync()
     {

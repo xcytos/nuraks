@@ -408,6 +408,13 @@ public partial class WallpaperViewModel : ViewModelBase
         }
     }
 
+    /// <summary>
+    /// Capability contract shown in the status strip: is the live wallpaper provably behind
+    /// the desktop icons? Refreshed after every apply so the user can SEE a shell change
+    /// (for example after a Windows update reorganises Progman/WorkerW).
+    /// </summary>
+    public string LayerStatus => (_engine as WallpaperEngine)?.LayerStatus ?? "—";
+
     /// <summary>The picture Windows currently shows, if it resolves to a real image file.</summary>
     public async Task<string?> GetCurrentWallpaperAsync()
     {
@@ -519,6 +526,7 @@ public partial class WallpaperViewModel : ViewModelBase
                 ? $"Wallpaper applied — {System.IO.Path.GetFileName(ImagePath)} ({FitMode})"
                 : "Could not apply that image (the shell refused it)";
             OnPropertyChanged(nameof(GovernorStatus));
+            OnPropertyChanged(nameof(LayerStatus));
         }
         catch (Exception ex)
         {

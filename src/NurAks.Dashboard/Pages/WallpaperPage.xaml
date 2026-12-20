@@ -31,6 +31,9 @@
                  own status — no FPS, no pattern/engine data. -->
             <Border Background="#1A000000" CornerRadius="8" Padding="12">
                 <StackPanel Orientation="Horizontal" Spacing="20">
+                    <!-- capability contract: is the live wallpaper provably behind the icons? -->
+                    <TextBlock x:Name="LayerText" Text="{Binding LayerStatus}"
+                               ToolTipService.ToolTip="Where the live wallpaper sits relative to the desktop icon layer, and whether that placement is proven." />
                     <TextBlock x:Name="TierText" Text="{Binding GovernorStatus}" />
                     <TextBlock x:Name="StatusText" Text="{Binding StatusMessage}" />
                 </StackPanel>
