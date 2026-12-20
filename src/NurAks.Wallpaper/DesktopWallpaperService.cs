@@ -52,7 +52,13 @@ internal static class NativeMethods
 /// Allows setting wallpaper per-monitor via the system wallpaper service.
 /// </summary>
 [ComImport]
-[Guid("C2B9FE8B-2D37-4366-AB6D-D03030CB1049")]
+// F10 part 2: the real IID_IDesktopWallpaper from the Windows SDK header
+// (ShObjIdl_core.h, kit 10.0.26100.0): MIDL_INTERFACE("B92B56A9-8B55-4E14-9A89-0199BBB6F93B").
+// The previous C2B9FE8B-2D37-4366-AB6D-D03030CB1049 is not what the shell implements, so the
+// cast failed with E_NOINTERFACE (0x80004002) even after the CLSID was corrected. The vtable
+// order below matches the header exactly (SetWallpaper, GetWallpaper, GetMonitorDevicePathAt,
+// GetMonitorDevicePathCount, ...).
+[Guid("B92B56A9-8B55-4E14-9A89-0199BBB6F93B")]
 [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 internal interface IDesktopWallpaper
 {
@@ -109,8 +115,14 @@ public class DesktopWallpaperService : IDisposable
     private string? _originalWallpaperPath;
     private bool _disposed;
 
-    // CLSID_DesktopWallpaper = 05258314-D68F-4573-AEAB-702E19F90433
-    private const string DesktopWallpaperClsid = "05258314-D68F-4573-AEAB-702E19F90433";
+    // F10: CLSID_DesktopWallpaper is {C2CF3110-460E-4FC1-B9D0-8A1C0C9CC4BD} — HKCR\CLSID\{...}
+    // reads "Desktop Wallpaper" and CoCreateInstance succeeds on this machine (verified with
+    // reg query + a live Activator.CreateInstance probe returning System.__ComObject).
+    // The previous GUID 05258314-D68F-4573-AEAB-702E19F90433 does not exist in the registry at
+    // all, so activation always failed with 0x80040154 (REGDB_E_CLASSNOTREG) and the app
+    // silently dropped to the SPI path — that log line was a wrong-GUID false alarm, not a
+    // Windows edition missing the API. Evidence: RA014 F10.
+    private const string DesktopWallpaperClsid = "C2CF3110-460E-4FC1-B9D0-8A1C0C9CC4BD";
     private string TempWallpaperPath =>
         Path.Combine(Path.GetTempPath(), $"NurAksWallpaper_{Guid.NewGuid():N}.bmp");
     private string? _lastTempWallpaperPath;
@@ -312,27 +324,41 @@ public class DesktopWallpaperService : IDisposable
 
             _desktopWallpaper.SetWallpaper(monitorID, tempPath2);
         }
-        try { File.Delete(tempPath2); } catch { }
+
+        // IDesktopWallpaper keeps the PATH and re-reads it when the shell recomposes (logon,
+        // resolution change), so the file it points at must survive. Deleting the file that was
+        // just installed (the old behaviour) left Windows referencing a path that no longer
+        // exists — delete the PREVIOUS frame instead, mirroring the SPI branch above.
+        if (_lastTempWallpaperPath != null && _lastTempWallpaperPath != tempPath2)
+        {
+            try { File.Delete(_lastTempWallpaperPath); } catch { }
+        }
+        _lastTempWallpaperPath = tempPath2;
     }
 
     /// <summary>
     /// Set the wallpaper for all monitors using a file path.
+    /// Returns true only when the shell reports the new path back — the same read-back
+    /// verification lite-wallpaper performs. SPI_GETDESKWALLPAPER is NOT used as proof:
+    /// Windows applies IDesktopWallpaper changes asynchronously and may point the SPI value
+    /// at its own transcoded copy, so it lags or disagrees with what was set.
     /// </summary>
-    public void SetWallpaperForAllMonitors(string wallpaperPath)
+    public bool SetWallpaperForAllMonitors(string wallpaperPath)
     {
         if (_apiMode == WallpaperApiMode.SystemParametersInfo)
         {
-            NativeMethods.SystemParametersInfo(
+            return NativeMethods.SystemParametersInfo(
                 NativeMethods.SPI_SETDESKWALLPAPER,
                 0,
                 wallpaperPath,
                 NativeMethods.SPIF_UPDATEINIFILE | NativeMethods.SPIF_SENDWININCHANGE);
-            return;
         }
 
-        if (_desktopWallpaper == null) return;
+        if (_desktopWallpaper == null) return false;
 
         _desktopWallpaper.GetMonitorDevicePathCount(out uint monitorCount);
+        if (monitorCount == 0) return false;
+
         for (uint i = 0; i < monitorCount; i++)
         {
             _desktopWallpaper.GetMonitorDevicePathAt(i, out IntPtr monitorIdPtr);
@@ -341,6 +367,28 @@ public class DesktopWallpaperService : IDisposable
 
             _desktopWallpaper.SetWallpaper(monitorID, wallpaperPath);
         }
+
+        // Read-back verification: ask the shell what it thinks is set on the first monitor.
+        _desktopWallpaper.GetMonitorDevicePathCount(out uint checkCount);
+        for (uint i = 0; i < checkCount; i++)
+        {
+            _desktopWallpaper.GetMonitorDevicePathAt(i, out IntPtr idPtr);
+            string id = Marshal.PtrToStringUni(idPtr) ?? string.Empty;
+            Marshal.FreeCoTaskMem(idPtr);
+
+            _desktopWallpaper.GetWallpaper(id, out IntPtr currentPtr);
+            if (currentPtr == IntPtr.Zero) continue;
+            string current = Marshal.PtrToStringUni(currentPtr) ?? string.Empty;
+            Marshal.FreeCoTaskMem(currentPtr);
+
+            if (string.Equals(current, wallpaperPath, StringComparison.OrdinalIgnoreCase))
+            {
+                DebugLog.Log($"[NurAks-Wallpaper] wallpaper verified on monitor {id}: {current}");
+                return true;
+            }
+            DebugLog.Log($"[NurAks-Wallpaper] wallpaper read-back mismatch on {id}: expected '{wallpaperPath}', shell reports '{current}'");
+        }
+        return false;
     }
 
     /// <summary>

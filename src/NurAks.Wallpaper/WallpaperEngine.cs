@@ -308,6 +308,54 @@ public class WallpaperEngine : IWallpaperEngine, IDisposable
         }
     }
 
+    /// <summary>
+    /// Static image wallpaper: set a user-picked picture as the Windows desktop background.
+    /// Uses IDesktopWallpaper (per-monitor) when the class is available — F10 corrected the
+    /// CLSID — and falls back to SPI_SETDESKWALLPAPER otherwise. Returns false if the file is
+    /// missing or the shell refuses it.
+    /// </summary>
+    public async Task<bool> SetStaticImageAsync(string imagePath)
+    {
+        if (string.IsNullOrWhiteSpace(imagePath) || !File.Exists(imagePath))
+        {
+            DebugLog.Log($"[NurAks-Wallpaper] SetStaticImage: file not found '{imagePath}'");
+            return false;
+        }
+
+        try
+        {
+            if (_desktopWallpaper == null)
+            {
+                _desktopWallpaper = new DesktopWallpaperService();
+                await _desktopWallpaper.InitializeAsync();
+                DebugLog.Log($"[NurAks-Wallpaper] Static image: desktop service ready (apiMode={_desktopWallpaper.ApiMode})");
+            }
+
+            bool applied = _desktopWallpaper.SetWallpaperForAllMonitors(imagePath);
+            DebugLog.Log($"[NurAks-Wallpaper] Static image applied={applied}: {imagePath} (apiMode={_desktopWallpaper.ApiMode})");
+            return applied;
+        }
+        catch (Exception ex)
+        {
+            DebugLog.LogError(ex, "SetStaticImage");
+            return false;
+        }
+    }
+
+    /// <summary>Undo a static image: put back the background captured when the service started.</summary>
+    public void ClearStaticImage()
+    {
+        try
+        {
+            _desktopWallpaper?.RestoreOriginal();
+            DebugLog.Log("[NurAks-Wallpaper] Static image cleared, original background restored");
+        }
+        catch (Exception ex)
+        {
+            DebugLog.LogError(ex, "ClearStaticImage");
+        }
+    }
+
     public IReadOnlyList<WallpaperPatternInfo> GetAvailablePatterns() =>
         _controller.GetAvailablePatterns();
 
