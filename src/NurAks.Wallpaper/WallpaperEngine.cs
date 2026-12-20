@@ -58,6 +58,13 @@ public class WallpaperEngine : IWallpaperEngine, IDisposable
     private int _frameCounter;
     private const int DesktopFrameSkip = 3; // Update wallpaper every 3 frames (~20 FPS at 60fps render loop)
 
+    // Phase A — Self-Healing Reliability Layer (spec 20658dd9)
+    private SelfHealingSupervisor? _healer;
+    private volatile bool _primeFrame0;   // A5: present frame 0 immediately (start/unlock/resume)
+
+    // Phase C — Adaptive Glass governor (spec 718bd008)
+    private readonly AdaptiveGovernor _governor = new();
+
     // Evidence: GA017-CP004: "WndProc delegate must be class-level field to survive GC"
     // WndProc is stored as a field on WallpaperOverlay, not a local delegate.
 
@@ -133,6 +140,13 @@ public class WallpaperEngine : IWallpaperEngine, IDisposable
             _overlay.Show();
         }
 
+        // Phase A: self-healing reliability layer over the desktop host HWNDs.
+        StartHealingLayer();
+
+        // Phase C: AdaptiveGlass governor (4s sampler, tiered levers).
+        ApplyGovernorConfig(_controller.Config);
+        _governor.Start();
+
         _loopActive = true;
         _renderThread = new Thread(RenderLoop)
         {
@@ -149,6 +163,10 @@ public class WallpaperEngine : IWallpaperEngine, IDisposable
         if (_renderThread?.IsAlive == true)
             _renderThread.Interrupt();
         _renderThread = null;
+
+        // Phase A: stop the healing supervisor before tearing down its targets.
+        _healer?.Dispose();
+        _healer = null;
 
         // Always hide the overlay window regardless of mode — it may be visible
         // even when RenderMode is Desktop (e.g. DesktopWallpaperService failed to init
@@ -179,6 +197,72 @@ public class WallpaperEngine : IWallpaperEngine, IDisposable
         else Start();
     }
 
+    /// <summary>
+    /// Phase A: start the SelfHealingSupervisor over the swap-chain desktop host
+    /// layers (Desktop mode only — the overlay path exposes no host HWND yet).
+    /// A5: the first frame is primed immediately after start.
+    /// </summary>
+    private void StartHealingLayer()
+    {
+        if (_swapChainRenderer == null || !_swapChainRenderer.IsInitialized) return;
+        if (_healer != null) return;
+
+        try
+        {
+            var layers = _swapChainRenderer.Layers;
+            _healer = new SelfHealingSupervisor();
+            _healer.StateChanged += state =>
+            {
+                // All transitions logged (Phase A spec section 2) and fed to the
+                // Phase C governor: PAUSED_OCCLUDED/DEGRADED -> Paused tier.
+                DebugLog.Log($"[NurAks-Wallpaper] Phase A state -> {state}");
+                _governor.NotifyHealState(state);
+            };
+            _healer.PrimeFrameRequested += () => _primeFrame0 = true;           // A5 frame-0 priming
+            _healer.Start(layers);
+            _primeFrame0 = true;
+            DebugLog.Log($"[NurAks-Wallpaper] Phase A self-healing layer active " +
+                         $"({layers.Count} host(s), ladder {string.Join('/', SelfHealingSupervisor.LadderMs.Select(ms => ms + "ms"))})");
+        }
+        catch (Exception ex)
+        {
+            DebugLog.Log($"[NurAks-Wallpaper] WARN: healing layer failed to start: {ex.GetType().Name}: {ex.Message}");
+            _healer = null;
+        }
+    }
+
+    /// <summary>
+    /// Phase C: map WallpaperConfig -> governor. The existing Quality preset
+    /// (Low/Medium/High) provides the Always-tier user knobs; GovernorMode
+    /// (Auto/Eco/Quality/Always) is the single UI control from spec section 5.
+    /// </summary>
+    private void ApplyGovernorConfig(WallpaperConfig config)
+    {
+        (double scale, int fps, float quality) = config.Quality switch
+        {
+            WallpaperQuality.Low => (0.5, 30, 0.5f),
+            WallpaperQuality.Medium => (0.75, Math.Min(config.TargetFps, 60), 0.8f),
+            _ => (1.0, config.TargetFps, 1f)
+        };
+        _governor.SetUserKnobs(scale, fps, quality);
+        _governor.SetMode(config.GovernorMode switch
+        {
+            WallpaperGovernorMode.Eco => GovernorMode.Eco,
+            WallpaperGovernorMode.Quality => GovernorMode.Quality,
+            WallpaperGovernorMode.Always => GovernorMode.Always,
+            _ => GovernorMode.Auto
+        });
+    }
+
+    /// <summary>Phase C status strip text, e.g. "Auto/Legacy 0.5x/15fps".</summary>
+    public string GovernorStatus => _governor.StatusText;
+
+    /// <summary>Phase C current tier for telemetry/status UI.</summary>
+    public QualityTier CurrentTier => _governor.Tier;
+
+    /// <summary>Phase A state machine exposure for the status strip / Phase C governor.</summary>
+    public HealState CurrentHealState => _healer?.State ?? HealState.DETACHED;
+
     public void ApplyConfig(WallpaperConfig config)
     {
         lock (_syncRoot)
@@ -186,6 +270,7 @@ public class WallpaperEngine : IWallpaperEngine, IDisposable
             // Read old mode BEFORE applying new config so we can detect mode transitions.
             var oldMode = _controller.Config.RenderMode;
             _controller.ApplyConfig(config);
+            ApplyGovernorConfig(config); // Phase C: mode + Always knobs follow config
             var newMode = config.RenderMode;
             DebugLog.Log($"[NurAks-Wallpaper] ApplyConfig: oldMode={oldMode}, newMode={newMode}, running={_isRunning}, desktopService={_desktopWallpaper != null}");
 
@@ -296,6 +381,9 @@ public class WallpaperEngine : IWallpaperEngine, IDisposable
         var pattern = _controller.ActivePattern;
         if (pattern == null) return;
 
+        // Phase C: per-shader quality knob applied at frame boundaries (no mid-frame churn).
+        _renderer.ShaderQuality = _governor.ShaderQuality;
+
         var ctx = pattern.BuildContext(_controller.Config, _accumulatedTime,
             _screenWidth, _screenHeight);
 
@@ -305,19 +393,18 @@ public class WallpaperEngine : IWallpaperEngine, IDisposable
 
         if (renderMode == WallpaperRenderMode.Desktop)
         {
-            // Legacy desktop wallpaper path
-            if (_desktopWallpaper != null)
+            // F8: prefer the GPU swap chain whenever it is bound to a live host HWND —
+            // 0 CPU readbacks and the Phase C render_scale lever actually applies. The legacy
+            // path (GetPixelBytes -> BMP -> SPI_SETDESKWALLPAPER + WM_SETTINGCHANGE broadcast,
+            // measured 0.4-6.0 Hz with a CPU readback per frame) is only the fallback for when
+            // the swap chain could not be bound to the host window.
+            if (_swapChainRenderer is { IsInitialized: true, IsPresentable: true })
+            {
+                _swapChainRenderer.RenderFrame(pattern!, _accumulatedTime, (float)_governor.CurrentScale);
+            }
+            else
             {
                 RenderFrameDesktop(pattern!, ctx);
-            }
-            // Swap chain path as experimental fallback
-            else if (_swapChainRenderer != null && _swapChainRenderer.IsInitialized)
-            {
-                if (_frameCount % _controller.Config.TargetFps == 0 || _frameCounter % DesktopFrameSkip == 0)
-                {
-                    _swapChainRenderer.RenderFrame(pattern!, _accumulatedTime);
-                }
-                _frameCounter++;
             }
         }
         else
@@ -448,16 +535,30 @@ public class WallpaperEngine : IWallpaperEngine, IDisposable
     private void RenderLoop()
     {
         // Evidence: GA017-CP001: fxc path uses Windows Kits 10.0.26100.0
-        // Frame target: 16.666ms per frame at 60fps
-        var targetFrame = TimeSpan.FromMilliseconds(1000.0 / _controller.Config.TargetFps);
-
+        // Frame target derived per-iteration from the Phase C governor tier
+        // (Quality 60/120, Eco 30, Legacy 15, Paused 0 handled by the pause branch).
         DebugLog.Log("[NurAks-Wallpaper] RenderLoop: started");
         while (_loopActive)
         {
             _frameStopwatch.Restart();
             try
             {
+                // Phase A A2/A3: while occluded or DEGRADED (ladder ceiling) keep the
+                // swap chain warm but stop pumping frames — the supervisor's 500ms probe
+                // wakes this loop through the state change; no busy waiting here.
+                // Phase C: the Paused tier stops the pump the same way.
+                var healState = _healer?.State ?? HealState.ATTACHED;
+                bool paused = healState is HealState.PAUSED_OCCLUDED or HealState.DEGRADED
+                              || _governor.IsPaused || _governor.TargetFps <= 0;
+                if (paused && !_primeFrame0)
+                {
+                    _frameStopwatch.Stop();
+                    Thread.Sleep(250);
+                    continue;
+                }
+
                 RenderFrame();
+                _primeFrame0 = false; // A5: frame-0 priming consumed (start/unlock/resume)
             }
             catch (ObjectDisposedException) { break; }
             catch (Exception ex)
@@ -469,7 +570,10 @@ public class WallpaperEngine : IWallpaperEngine, IDisposable
 
             _frameStopwatch.Stop();
 
-            // Drift-compensated sleep: subtract actual work time from target
+            // Phase C: tier-driven pacing (60/30/15 fps) with the same drift
+            // compensation GA017-CP004 validated (Thread.Sleep(16) without
+            // compensation = always sub-60fps).
+            var targetFrame = TimeSpan.FromMilliseconds(1000.0 / Math.Max(1, _governor.TargetFps));
             var sleep = targetFrame - _frameStopwatch.Elapsed;
             if (sleep > TimeSpan.Zero)
                 Thread.Sleep(sleep);
@@ -488,6 +592,7 @@ public class WallpaperEngine : IWallpaperEngine, IDisposable
         if (!_disposed && disposing)
         {
             Stop();
+            _governor.Dispose(); // Phase C
             _renderer.Dispose();
             _controller.Dispose();
             _overlay.Dispose();

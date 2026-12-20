@@ -46,6 +46,7 @@ float2 uvScale;
 float2 uvOffset;
 float uvSwap;
 float falloff;
+float u_quality; // Phase C: 0..1 iteration budget multiplier (AdaptiveGovernor)
 
 float3 palette(float t)
 {
@@ -59,7 +60,9 @@ float3 palette(float t)
 float juliaIterations(float2 z, float2 c, out float2 lastZ)
 {
     lastZ = z;
-    for (int i = 0; i < 128; i++)
+    int iterBudget = max(16, (int)(128 * u_quality));
+    [loop]
+    for (int i = 0; i < iterBudget; i++)
     {
         float2 z2 = float2(z.x*z.x - z.y*z.y, 2.0*z.x*z.y) + c;
         if (dot(z2, z2) > 256.0)

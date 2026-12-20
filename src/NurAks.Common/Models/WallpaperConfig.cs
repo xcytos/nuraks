@@ -44,6 +44,13 @@ public class WallpaperConfig
     /// <summary>Quality preset: Low (30fps, 720p), Medium (60fps, 1080p), High (60fps, native).</summary>
     public WallpaperQuality Quality { get; set; } = WallpaperQuality.High;
 
+    /// <summary>
+    /// Phase C governor control (Adaptive Glass): Auto (roam by CPU/power),
+    /// Eco (pinned 0.75x/30fps), Quality (pinned full), Always (user knobs above).
+    /// Consumed by the engine's AdaptiveGovernor; persisted with the rest of the config.
+    /// </summary>
+    public WallpaperGovernorMode GovernorMode { get; set; } = WallpaperGovernorMode.Auto;
+
     public Dictionary<string, float> PatternParams { get; set; } = new();
 }
 
@@ -72,4 +79,23 @@ public enum WallpaperQuality
     Low = 0,
     Medium = 1,
     High = 2
+}
+
+/// <summary>
+/// Phase C single-point governor control (spec 718bd008 section 5):
+/// Auto | Eco | Quality | Always. Persisted in WallpaperConfig.
+/// </summary>
+public enum WallpaperGovernorMode
+{
+    /// <summary>Governor roams Quality/Eco/Legacy by CPU, power and memory.</summary>
+    Auto = 0,
+
+    /// <summary>Pinned to Eco: 0.75x render scale, 30fps.</summary>
+    Eco = 1,
+
+    /// <summary>Pinned to Quality: full resolution and iterations.</summary>
+    Quality = 2,
+
+    /// <summary>User knobs (Quality preset + TargetFps) always applied.</summary>
+    Always = 3
 }

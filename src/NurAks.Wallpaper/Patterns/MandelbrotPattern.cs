@@ -49,6 +49,7 @@ float2 uvScale;
 float2 uvOffset;
 float uvSwap;
 float falloff;
+float u_quality; // Phase C: 0..1 iteration budget multiplier (AdaptiveGovernor)
 
 float3 palette(float t)
 {
@@ -67,8 +68,9 @@ float2 mandelbrot(float2 c)
     float trap = 1e10;
     float2 trapPoint = float2(0.0, 0.0);
 
+    int iterBudget = max(16, (int)(max_iter * u_quality));
     [loop]
-    for (int i = 0; i < (int)max_iter; i++)
+    for (int i = 0; i < iterBudget; i++)
     {
         // Orbit trap — track closest approach to origin
         float dist = length(z);
@@ -117,7 +119,7 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET
     float autoZoom = pow(2.0, 2.0 + sin(t * 0.05) * 0.5);
     c = uv * autoZoom + float2(sin(t * 0.037) * 0.5, cos(t * 0.011) * 0.5);
 
-    float3 rgb = mandelbrot(c);
+    float3 rgb = float3(mandelbrot(c), 0.0); // helper returns float2 — widen (was an implicit float2->float3 error)
 
     float glow = length(rgb);
     float alpha = saturate(glow * opacity * 0.3);

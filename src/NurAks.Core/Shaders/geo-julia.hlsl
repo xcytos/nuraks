@@ -16,6 +16,7 @@ float2 uvScale;
 float2 uvOffset;
 float uvSwap;
 float falloff;
+float u_quality; // Phase C: 0..1 iteration budget multiplier (AdaptiveGovernor)
 
 float3 palette(float t)
 {
@@ -44,8 +45,9 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET
     float2 lastZ = z;
     float iter = 0.0;
 
+    int iterBudget = max(16, (int)(128 * u_quality));
     [loop]
-    for (int i = 0; i < 128; i++)
+    for (int i = 0; i < iterBudget; i++)
     {
         float2 z2 = float2(z.x*z.x - z.y*z.y + c.x, 2.0*z.x*z.y + c.y);
         lastZ = z;

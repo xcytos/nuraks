@@ -19,12 +19,20 @@ public class RgbSyncService : IDisposable
 {
     private readonly Core.Hardware.HardwareThemeClient _hcrClient;
     private readonly Stopwatch _syncTimer = new();
-    private readonly TimeSpan _syncInterval = TimeSpan.FromMilliseconds(50); // 20fps
+    private TimeSpan _syncInterval = TimeSpan.FromMilliseconds(50); // 20fps default (GA017-CP002)
     private bool _disposed;
     private bool _isConnected;
 
     public RgbMode CurrentMode { get; private set; } = RgbMode.Off;
     public HardwareThemeData CurrentTheme { get; private set; } = new();
+
+    /// <summary>
+    /// Phase C: governor tier cadence — Quality 50ms (20fps), Eco 100ms (10fps),
+    /// Legacy 200ms (5fps). Throttles the stream only; the WebSocket session is
+    /// never dropped when the tier degrades (spec 718bd008 DoD 6).
+    /// </summary>
+    public void SetTierCadence(int intervalMs) =>
+        _syncInterval = TimeSpan.FromMilliseconds(Math.Clamp(intervalMs, 20, 5000));
 
     public event Action<HardwareThemeData>? ThemeChanged;
     public event Action<bool>? ConnectionChanged;

@@ -48,6 +48,7 @@ float2 uvScale;
 float2 uvOffset;
 float uvSwap;
 float falloff;
+float u_quality; // Phase C: 0..1 integration-step budget multiplier (AdaptiveGovernor)
 
 float hash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453123); }
 
@@ -134,14 +135,14 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET
     float2 cur = p * field_density;
     float particleDensity = 0.0;
 
-    [unroll]
-    for (int i = 0; i < 16; i++)
+    int steps = max(4, (int)(16 * u_quality));
+    for (int i = 0; i < steps; i++)
     {
         float2 flow = flowField(cur, t);
         cur += flow * 0.02;
 
         float n = noise(cur + float2(t * 0.05, 0.0));
-        float age = 1.0 - (float)i / 16.0;
+        float age = 1.0 - (float)i / (float)steps;
         particleDensity += n * age * 0.3;
 
         accum += flow;

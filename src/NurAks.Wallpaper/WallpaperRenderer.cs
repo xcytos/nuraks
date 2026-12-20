@@ -39,6 +39,13 @@ public class WallpaperRenderer : IDisposable
     private int _cachedHeight;
     private bool _disposed;
 
+    /// <summary>
+    /// Phase C: per-shader quality knob (0..1) driven by the AdaptiveGovernor.
+    /// Shaders that declare u_quality scale their iteration/step budgets with it;
+    /// shaders without it are unaffected (TrySetProperty skips missing properties).
+    /// </summary>
+    public float ShaderQuality { get; set; } = 1f;
+
     /// <summary>Render a wallpaper pattern full-screen into the drawing session.</summary>
     public void Render(IWallpaperPattern pattern, CanvasDrawingSession ds,
                        WallpaperPatternContext ctx, int screenWidth, int screenHeight)
@@ -144,7 +151,7 @@ public class WallpaperRenderer : IDisposable
         return bytes;
     }
 
-    private static void ApplyUniforms(PixelShaderEffect shader, IWallpaperPattern pattern,
+    private void ApplyUniforms(PixelShaderEffect shader, IWallpaperPattern pattern,
                                     WallpaperPatternContext ctx, int w, int h)
     {
         // Common uniforms shared across all wallpaper shaders.
@@ -152,6 +159,10 @@ public class WallpaperRenderer : IDisposable
         // declare all of these — e.g. oceanwater.cso has no 'resolution'/'aspectRatio'
         // — so we catch the ArgumentException per-property and skip silently.
         TrySetProperty(shader, "color", new Vector4(ctx.RgbColor.X, ctx.RgbColor.Y, ctx.RgbColor.Z, 1f));
+
+        // Phase C: governor quality knob (0..1). Shaders declaring u_quality scale
+        // iteration/step budgets; the rest skip it silently via TrySetProperty.
+        TrySetProperty(shader, "u_quality", ShaderQuality);
         TrySetProperty(shader, "intensity", ctx.MasterIntensity);
         TrySetProperty(shader, "opacity", ctx.MasterOpacity);
         TrySetProperty(shader, "time", ctx.Time);

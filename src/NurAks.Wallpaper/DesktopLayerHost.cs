@@ -21,19 +21,116 @@ namespace NurAks.Wallpaper;
 /// Evidence: FeatherWall architecture.md for 0x052C + topology detection
 /// Evidence: Phase B PoC validation on Win11 24H2+ (ExStyle: 0x00200080)
 /// </summary>
-public class DesktopLayerHost : IDisposable
+public class DesktopLayerHost : IDisposable, IHealTarget
 {
     private WallpaperNativeWindow _window;
     private DesktopTopology _topology;
     private bool _isAttached;
     private bool _disposed;
+    private readonly int _width;      // kept so a dead host HWND can be recreated (A4)
+    private readonly int _height;
+    private readonly string _title;
 
     public DesktopTopology Topology => _topology;
     public IntPtr WindowHandle => _window.Hwnd;
     public bool IsAttached => _isAttached;
 
+    /// <summary>IHealTarget: host HWND the supervisor watches (Phase A A1).</summary>
+    public IntPtr HostHwnd => _window.Hwnd;
+
+    /// <summary>
+    /// Phase A A1: true when the host HWND still hangs under Progman (Raised) or a
+    /// WorkerW (Classic) as a WS_CHILD. This is the integrity check the re-parent
+    /// watcher runs on every EVENT_OBJECT_REORDER / 500ms probe.
+    /// Evidence: DA009 six z-order root causes (lost SetParent, style reversion).
+    /// </summary>
+    public bool IsHealthy()
+    {
+        if (_disposed || _window == null) return false;
+        IntPtr hwnd = _window.Hwnd;
+        if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
+
+        IntPtr parent = GetParent(hwnd);
+        if (parent == IntPtr.Zero) return false;
+
+        // WS_POPUP without WS_CHILD = SetParent was undone by the shell.
+        int style = (int)GetWindowLongPtr(hwnd, GWL_STYLE);
+        if ((style & (int)WS_CHILD) == 0) return false;
+
+        var sb = new System.Text.StringBuilder(64);
+        if (!GetClassName(parent, sb, sb.Capacity)) return false;
+        string cls = sb.ToString();
+        return cls == "Progman" || cls == "WorkerW";
+    }
+
+    /// <summary>
+    /// Phase A A1/A3: re-run the full DA010 attach sequence after a desktop reorder,
+    /// explorer restart, unlock or resume. Hardened beyond the one-shot constructor
+    /// path: WS_POPUP->WS_CHILD, drop WS_EX_LAYERED, HWND_BOTTOM re-insertion
+    /// (DA011 5-layer slot re-insertion happens at the Z level).
+    /// </summary>
+    public bool Reattach()
+    {
+        if (_disposed) return false;
+
+        // RA014 live evidence (explorer kill): the host is a WS_CHILD of the shell, so it is
+        // destroyed together with explorer. A dead HWND can never be re-parented, the ladder
+        // exhausted to DEGRADED and no host window was left at all (hosts=0). Recreate the
+        // window first and run the full DA010 attach from scratch. The supervisor thread owns
+        // the new window and it pumps messages, so the WndProc stays serviced.
+        if (_window == null || _window.Hwnd == IntPtr.Zero || !IsWindow(_window.Hwnd))
+        {
+            long dead = _window?.Hwnd.ToInt64() ?? 0;
+            try { _window?.Dispose(); } catch { /* already gone */ }
+            _window = new WallpaperNativeWindow(_width, _height, _title);
+            _isAttached = false;
+            DebugLog.Log($"[DesktopLayerHost] Reattach: host HWND dead (0x{dead:X}) — recreated as 0x{_window.Hwnd.ToInt64():X}");
+        }
+        else if (IsHealthy())
+        {
+            return true;
+        }
+
+        _topology = DetectDesktopTopology(); // topology may have changed (e.g. explorer restart)
+        bool ok = AttachToDesktop();
+        if (ok)
+        {
+            FixStylesForChildHosting(_window.Hwnd);
+            SetWindowPos(_window.Hwnd, (IntPtr)HWND_BOTTOM,
+                0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            _isAttached = IsHealthy();
+            ok = _isAttached;
+        }
+        else
+        {
+            _isAttached = false;
+        }
+
+        DebugLog.Log($"[DesktopLayerHost] Reattach: ok={ok} topology={_topology} " +
+                     $"hwnd={_window.Hwnd.ToInt64():X} lastError={Marshal.GetLastWin32Error()}");
+        return ok;
+    }
+
+    /// <summary>
+    /// DA010 recipe hardening: the window is created WS_POPUP; after SetParent the
+    /// shell expects WS_CHILD, and WS_EX_LAYERED on a child window breaks DWM
+    /// composition of the swap chain (DA009 root cause class).
+    /// </summary>
+    private static void FixStylesForChildHosting(IntPtr hwnd)
+    {
+        int style = (int)GetWindowLongPtr(hwnd, GWL_STYLE);
+        int exStyle = (int)GetWindowLongPtr(hwnd, GWL_EXSTYLE);
+        style = (style & ~unchecked((int)WS_POPUP)) | (int)WS_CHILD;
+        exStyle &= ~WS_EX_LAYERED;
+        SetWindowLongPtr(hwnd, GWL_STYLE, (IntPtr)style);
+        SetWindowLongPtr(hwnd, GWL_EXSTYLE, (IntPtr)exStyle);
+    }
+
     public DesktopLayerHost(int width, int height, string title = "NurAks.WallpaperHost")
     {
+        _width = width;
+        _height = height;
+        _title = title;
         _topology = DetectDesktopTopology();
         _window = new WallpaperNativeWindow(width, height, title);
         _isAttached = AttachToDesktop();
@@ -141,7 +238,9 @@ public class DesktopLayerHost : IDisposable
     // --- Win32 P/Invoke (shared with WallpaperNativeWindow) ---
 
     internal const int GWL_EXSTYLE = -20;
+    internal const int GWL_STYLE = -16;
     internal const int WS_EX_NOREDIRECTIONBITMAP = 0x00200000;
+    internal const int WS_EX_LAYERED = 0x00080000;
     internal const uint WS_CHILD = 0x40000000;
     internal const uint WS_POPUP = 0x80000000;
     internal const uint WS_VISIBLE = 0x10000000;
@@ -155,6 +254,7 @@ public class DesktopLayerHost : IDisposable
     internal const uint SWP_NOACTIVATE = 0x0010;
     internal const uint SWP_SHOWWINDOW = 0x0040;
     internal const uint WM_DESTROY = 0x0002;
+    internal const uint WM_CLOSE = 0x0010;
     internal const uint WM_ERASEBKGND = 0x0014;
 
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
@@ -168,7 +268,17 @@ public class DesktopLayerHost : IDisposable
     internal static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
 
     [DllImport("user32.dll", SetLastError = true)]
-    internal static extern bool SetParent(IntPtr hWnd, IntPtr hWndNewParent);
+    internal static extern IntPtr SetParent(IntPtr hWnd, IntPtr hWndNewParent);
+
+    // Phase A A1: integrity check + style repair (Reattach path).
+    [DllImport("user32.dll")]
+    internal static extern IntPtr GetParent(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    internal static extern bool IsWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    internal static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
 
     [DllImport("user32.dll", SetLastError = true)]
     internal static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
@@ -198,6 +308,9 @@ public class DesktopLayerHost : IDisposable
 
     [DllImport("user32.dll")]
     internal static extern bool PostQuitMessage(int nExitCode);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    internal static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
 
     [DllImport("gdi32.dll")]
     internal static extern int GetSystemMetrics(int nIndex);
@@ -279,7 +392,11 @@ internal class WallpaperNativeWindow : IDisposable
     public void Dispose()
     {
         if (_disposed || _hwnd == IntPtr.Zero) return;
-        DesktopLayerHost.DestroyWindow(_hwnd);
+        // A4 explorer recovery recreates the host on the supervisor's pumping thread, and
+        // DestroyWindow only works from the owning thread. If that fails, ask the owner to
+        // close it; if the owner thread is already gone the OS tears the window down with it.
+        if (!DesktopLayerHost.DestroyWindow(_hwnd))
+            DesktopLayerHost.PostMessage(_hwnd, DesktopLayerHost.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
         _hwnd = IntPtr.Zero;
         _disposed = true;
     }
