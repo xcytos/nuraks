@@ -19,6 +19,21 @@ internal static class NativeMethods
     public static extern bool SystemParametersInfo(uint uiAction, uint uiParam,
         string pvParam, uint fWinIni);
 
+    /// <summary>
+    /// GET overload (SPI_GETDESKWALLPAPER): the system WRITES up to uiParam
+    /// characters into pvParam, so the buffer must be writable. Passing a string
+    /// here (the only signature that existed before) handed user32 a pointer to
+    /// immutable GC-heap string data and let it overwrite ~520 bytes past a short
+    /// path — heap corruption that later surfaced as a native ACCESS_VIOLATION
+    /// (0xC0000005) inside Win2D/CsWinRT during the very next WinRT call.
+    /// Evidence: desktest initstage 3/4 + warm/render1 fatal "Internal CLR error
+    /// (0x80131506)" with exit 0xC0000005, isolated to GetOriginalWallpaperPath().
+    /// </summary>
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode,
+        EntryPoint = "SystemParametersInfo")]
+    public static extern bool SystemParametersInfo(uint uiAction, uint uiParam,
+        System.Text.StringBuilder pvParam, uint fWinIni);
+
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
     public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg,
         IntPtr wParam, string? lParam, uint fuFlags, uint uTimeoutMs,
@@ -165,11 +180,12 @@ public class DesktopWallpaperService : IDisposable
 
     private static string? GetOriginalWallpaperPath()
     {
-        var sb = new System.Text.StringBuilder(260);
+        // SPI_GETDESKWALLPAPER writes INTO pvParam — must be a writable buffer.
+        var sb = new System.Text.StringBuilder(1024);
         bool ok = NativeMethods.SystemParametersInfo(
             NativeMethods.SPI_GETDESKWALLPAPER,
             (uint)sb.Capacity,
-            sb.ToString(),
+            sb,
             0);
         if (!ok || sb.Length == 0)
             return null;
